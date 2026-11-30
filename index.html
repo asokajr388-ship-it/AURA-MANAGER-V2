@@ -4494,17 +4494,22 @@ async function deletePicRole(roleId){
         const attendance = ensureEventAttendance(ev, true);
         const candidates = players.filter(p => attendance[p.id] === undefined).sort((a,b)=>a.name.localeCompare(b.name));
         if (!candidates.length) return alert('Semua member sudah masuk ke event ini.');
-        openPlayerPicker(candidates, null, async (selectedId) => {
+        // Centang beberapa member sekaligus (atau "Pilih semua"), lalu tambahkan dalam satu kali simpan.
+        openMultiPlayerPicker(candidates, 'Tambah Member ke Event', async (selectedIds) => {
+            const ids = [...new Set(selectedIds || [])];
+            if (!ids.length) return;
+            let added = [];
             const ok = await safeRoundMixMutation(view => {
+                added = [];   // dihitung ulang tiap percobaan (jika terjadi bentrok simpan)
                 if (!view.event.attendance || typeof view.event.attendance !== 'object') view.event.attendance = {};
-                if (view.event.attendance[selectedId] !== undefined) return false;
-                view.event.attendance[selectedId] = true;
-                return true;
+                ids.forEach(id => {
+                    if (view.event.attendance[id] === undefined) { view.event.attendance[id] = true; added.push(id); }
+                });
+                return added.length > 0;
             });
             if (ok) {
                 const local = activeEvent();
-                if (local) local.attendance = local.attendance || {};
-                if (local) local.attendance[selectedId] = true;
+                if (local) { local.attendance = local.attendance || {}; added.forEach(id => { local.attendance[id] = true; }); }
                 renderEventAttendance(); renderQueue();
             }
         });
@@ -5746,6 +5751,87 @@ async function deletePicRole(roleId){
         window._pickerCandidates = null;
         window._pickerCurrentId = null;
         window._pickerOnSelect = null;
+        window._pickerSel = null;
+        window._pickerOnConfirm = null;
+    }
+
+    // --- Modal Picker Banyak Pemain: centang satu per satu atau "Pilih semua" (dipakai Tambah Member di Peserta Event) ---
+    function openMultiPlayerPicker(candidates, title, onConfirm) {
+        closePlayerPicker();
+        const overlay = document.createElement('div');
+        overlay.id = 'playerPickerOverlay';
+        overlay.className = 'picker-overlay';
+        overlay.onclick = (e) => { if(e.target === overlay) closePlayerPicker(); };
+        overlay.innerHTML = `
+            <div class="picker-box">
+                <div class="picker-header">
+                    <h3>${escapeHTML(title)}</h3>
+                    <button onclick="closePlayerPicker()" class="btn-danger" style="padding:4px 10px;">✕</button>
+                </div>
+                <input type="text" id="pickerSearch" placeholder="Cari nama..." oninput="renderMultiPickerList()">
+                <label style="display:flex;align-items:center;gap:9px;padding:8px 4px;margin:2px 0;font-weight:700;cursor:pointer">
+                    <input type="checkbox" id="pickerAll" onchange="toggleMultiPickerAll(this.checked)" style="width:auto;margin:0;flex:none">
+                    <span id="pickerAllLabel">Pilih semua</span>
+                </label>
+                <div id="pickerList" class="picker-list"></div>
+                <button type="button" id="pickerConfirmBtn" class="btn-success" style="margin-top:10px;width:100%" onclick="confirmMultiPicker()" disabled>Tambahkan</button>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+        window._pickerCandidates = candidates;
+        window._pickerSel = new Set();
+        window._pickerOnConfirm = onConfirm;
+        renderMultiPickerList();
+        document.getElementById('pickerSearch').focus();
+    }
+
+    function multiPickerVisible() {
+        const q = (document.getElementById('pickerSearch')?.value || '').toLowerCase();
+        return (window._pickerCandidates || []).filter(p => String(p.name || '').toLowerCase().includes(q));
+    }
+
+    function renderMultiPickerList() {
+        const container = document.getElementById('pickerList');
+        if (!container) return;
+        const list = multiPickerVisible(), sel = window._pickerSel || new Set();
+        container.innerHTML = list.length === 0
+            ? '<p style="color:var(--text-muted); padding:10px; text-align:center;">Tidak ada pemain ditemukan.</p>'
+            : list.map(p => `
+            <label class="picker-item ${sel.has(p.id) ? 'picker-item-active' : ''}" style="cursor:pointer">
+                <input type="checkbox" style="width:auto;margin:0;flex:none" ${sel.has(p.id) ? 'checked' : ''} onchange="toggleMultiPickerPlayer('${p.id}', this.checked)">
+                ${avatarHTML(p)}
+                <span>${escapeHTML(p.name)} ${getLevelBadge(p.level)}</span>
+            </label>`).join('');
+        updateMultiPickerFooter();
+    }
+
+    function toggleMultiPickerPlayer(id, checked) {
+        if (!window._pickerSel) return;
+        if (checked) window._pickerSel.add(id); else window._pickerSel.delete(id);
+        renderMultiPickerList();
+    }
+
+    // "Pilih semua" bekerja pada daftar yang sedang tampil (hasil pencarian), jadi bisa pilih satu grup nama saja.
+    function toggleMultiPickerAll(checked) {
+        if (!window._pickerSel) return;
+        multiPickerVisible().forEach(p => { if (checked) window._pickerSel.add(p.id); else window._pickerSel.delete(p.id); });
+        renderMultiPickerList();
+    }
+
+    function updateMultiPickerFooter() {
+        const sel = window._pickerSel || new Set(), list = multiPickerVisible();
+        const all = document.getElementById('pickerAll'), lbl = document.getElementById('pickerAllLabel'), btn = document.getElementById('pickerConfirmBtn');
+        const allOn = list.length > 0 && list.every(p => sel.has(p.id));
+        if (all) { all.checked = allOn; all.disabled = list.length === 0; }
+        if (lbl) lbl.textContent = `Pilih semua (${list.length})`;
+        if (btn) { btn.disabled = sel.size === 0; btn.textContent = sel.size ? `Tambahkan ${sel.size} Member` : 'Pilih member dulu'; }
+    }
+
+    function confirmMultiPicker() {
+        const ids = window._pickerSel ? [...window._pickerSel] : [], cb = window._pickerOnConfirm;
+        if (!ids.length) return;
+        closePlayerPicker();
+        if (cb) cb(ids);
     }
 
     function manualScore(matchId) {
