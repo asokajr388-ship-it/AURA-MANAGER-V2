@@ -3122,8 +3122,11 @@ async function deletePicRole(roleId){
     // ============================================================================
     const _LOCK_HOLDER = 'dev-' + Math.random().toString(36).slice(2) + '-' + Date.now().toString(36);
     let _lockDepth = 0;
+    // Saklar uji (Tahap 2): true = perilaku sekarang (memakai sm_write_lock). false = hanya CAS updated_at + retry + merge.
+    // Default TETAP true; tidak mengubah perilaku sampai ada persetujuan setelah pengujian.
+    const USE_WRITE_LOCK = true;
     async function withServerLock(fn) {
-        if (_lockDepth > 0 || !supabaseClient) { return fn(); } // sudah memegang lock / tidak ada koneksi
+        if (!USE_WRITE_LOCK || _lockDepth > 0 || !supabaseClient) { return fn(); } // lock dimatikan / sudah memegang lock / tidak ada koneksi
         let got = false;
         const t0 = Date.now();
         try {

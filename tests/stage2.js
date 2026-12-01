@@ -1,0 +1,186 @@
+// TAHAP 2: uji simpan state bersamaan, CAS (updated_at + retry + merge) TANPA lock vs DENGAN lock.
+// Memakai KODE ASLI index.html (performSaveToSupabase_raw, merge3, safeRoundMixMutationCore_raw, safeApplyToServer_raw,
+// finishMatch, updateScore, toggleEventAttendance, addEventParticipant, editMatchPlayerName, withServerLock, ...) di dalam vm,
+// berbicara ke POSTGRES NYATA (fungsi sm_* + tabel + trigger salinan production) lewat klien Supabase tiruan.
+// Env: N (device=lapangan), LOCK=1|0, PROFILE=wifi|seluler|lambat, ROUNDS, SEED, DB, FILE
+const fs=require('fs'), vm=require('vm'), {Client}=require('pg');
+const N=+process.env.N||6, LOCK=process.env.LOCK!=='0', PROFILE=process.env.PROFILE||'wifi', ROUNDS=+process.env.ROUNDS||2;
+const DB=process.env.DB||'st2', FILE=process.env.FILE||'/home/claude/v2-remote/index.html', TARGET=+process.env.TARGET||5;
+const PROF={ wifi:{rtt:40,down:6e6,up:2.5e6}, seluler:{rtt:150,down:1e6,up:2.5e5}, lambat:{rtt:400,down:2.5e5,up:6e4} }[PROFILE];
+const MIX=process.env.MIX!=='0'; const NPLAY=9*N, CL=JSON.stringify({email:'aurasportsclub@aura-manager.app'});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)); const jit=()=>PROF.rtt*(0.6+Math.random()*0.8);
+const html=fs.readFileSync(FILE,'utf8');
+const src=html.match(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g).map(x=>x.replace(/<\/?script[^>]*>/g,'')).sort((a,b)=>b.length-a.length)[0];
+// ---- ekstraksi fungsi + penutupan dependensi otomatis ----
+const defs={}; { const re=/^ {4}(?:async\s+)?function\s+(\w+)\s*\(/gm; let m; while((m=re.exec(src))) defs[m[1]]=m.index; }
+function grab(name){ const i=defs[name]; let p=src.indexOf('(',i), depth=0; for(;p<src.length;p++){ const c=src[p]; if(c==='(')depth++; else if(c===')'){depth--; if(!depth){p++;break;}} }
+  let j=src.indexOf('{',p), d=0; for(;j<src.length;j++){ const c=src[j]; if(c==='{')d++; else if(c==='}'){d--; if(!d){j++;break;}} } return src.slice(i,j).replace(/^ {4}/,''); }
+const STUB=/^(init|render|show|open|close|mark|display|toast|flash|beep|vibrate|auraTrack|sound|play|scroll|focus|highlight|animate|confetti)/;
+const roots=['cloneJSON','activeEvent','ensureEventAttendance','applyPlayerStatsSnapshot','applyRotationSnapshot','buildGeneratedMatchesForView','refreshNextPreviewsInView','fillEmptyCourtsInView',
+ 'generateMatches','safeRoundMixMutationCore','safeRoundMixMutation','safeRoundMixMutationCore_raw','safeApplyToServer','safeApplyToServer_raw','flushScoreBatch','queueScoreOp','updateScore','finishMatch','requestRefresh','runRefresh',
+ '_sleep','performSaveToSupabase','performSaveToSupabase_raw','withServerLock','saveData','waitForSaveIdle','currentColumnsSnapshot','snapshotCurrentEvent','columnsEqual','merge3','mergeArrById','forceServerCounters',
+ 'applyMergedColumnsToState','applyServerRow','restoreEvent','toggleEventAttendance','addEventParticipant','editMatchPlayerName','syncRotationAfterPlayerSwap','courtEnqueue','courtDrain','courtNewOpId','courtApplyRpc','courtSeedFor',
+ 'loadCourtScores','courtScoreOfTeam','courtServeStep','courtServeOf','getEventRegistryFromSettings','rebuildRotationForView','todayISO','ensurePicRegistry','_m3eq','_m3obj','_m3ids'];
+const have=new Set(), order=[]; (function add(n){ if(have.has(n)||!defs[n]||STUB.test(n)) return; have.add(n); const code=grab(n); order.push(code);
+  for(const m of code.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) add(m[1]); })&&0; roots.forEach(function add2(n){ (function add(n){ if(have.has(n)||!defs[n]||STUB.test(n)) return; have.add(n); const code=grab(n); order.push(code); for(const m of code.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) add(m[1]); })(n); });
+const fcode=order.join('\n');
+// ---- klien Supabase tiruan -> Postgres nyata ----
+const stats={finishRetry:0,finishFail:0,reads:0,writes:0,casFail:0,notif:0,lockRpc:0,bytesDown:0,bytesUp:0,sameTs:0,maxRow:0}; const violations=[];
+let devs=[];
+const J=['players','matches_history','active_matches','finance_transactions','finance_settings','rr_teams','rr_matches','rr_settings','rr_bracket'];
+class Q{ constructor(dev,t){this.dev=dev;this.t=t;this.f=[];this.op='select';}
+ select(c){ if(this.op==='update') this.ret=c; else this.cols=c||'*'; return this; } update(p){this.op='update';this.patch=p;return this;}
+ eq(c,v){this.f.push(['eq',c,v]);return this;} is(c,v){this.f.push(['is',c,v]);return this;} single(){this.one=true;return this;} maybeSingle(){this.one=true;this.maybe=true;return this;}
+ then(a,b){return this.run().then(a,b);}
+ async run(){ const pg=this.dev.pg;
+  if(this.t==='sm_court_score'){ await sleep(jit()/2); let sql='select * from sm_court_score', p=[]; for(const [k,c,v] of this.f){ sql+=(p.length?' and ':' where ')+c+'=$'+(p.push(v)); } const r=await pg.query(sql,p); await sleep(jit()/2);
+     r.rows.forEach(x=>x.updated_at=new Date(x.updated_at).toISOString()); return {data:this.one?(r.rows[0]||null):r.rows,error:null}; }
+  if(this.op==='select'){ await sleep(jit()/2); let cols=this.cols==='*'?['updated_at'].concat(J,['rr_phase']):this.cols.split(',').map(s=>s.trim()); cols=[...new Set(cols)];
+     const sel=cols.map(c=>c==='updated_at'?'updated_at::text as updated_at':c).join(','); const r=await pg.query(`select ${sel} from sport_manager_state where id=1`); const row=r.rows[0];
+     const sz=JSON.stringify(row).length; stats.reads++; stats.bytesDown+=sz; stats.maxRow=Math.max(stats.maxRow,sz); await sleep(jit()/2+sz/PROF.down*1000); return {data:row,error:null}; }
+  const body=JSON.stringify(this.patch); stats.bytesUp+=body.length; await sleep(jit()/2+body.length/PROF.up*1000);
+  const sets=[],p=[]; for(const [k,v] of Object.entries(this.patch)){ if(k==='updated_at') sets.push(`updated_at=$${p.push(v)}::timestamptz`); else if(k==='rr_phase') sets.push(`rr_phase=$${p.push(v)}`); else sets.push(`${k}=$${p.push(JSON.stringify(v))}::jsonb`); }
+  let where='id=1'; for(const [k,c,v] of this.f){ if(c==='id') continue; if(k==='eq') where+=` and ${c}=$${p.push(v)}::timestamptz`; else where+=` and ${c} is null`; }
+  const before=(await pg.query('select updated_at::text u from sport_manager_state where id=1')).rows[0].u;
+  const r=await pg.query(`update sport_manager_state set ${sets.join(',')} where ${where} returning id, updated_at::text as updated_at`,p); await sleep(jit()/2);
+  if(r.rowCount===1){ stats.writes++; if(r.rows[0].updated_at===before) stats.sameTs++; const up=r.rows[0].updated_at;
+     for(const d of devs) if(d!==this.dev) setTimeout(()=>{ try{ d.run(`(function(){ if(lastSyncedRow&&lastSyncedRow.updated_at===${JSON.stringify(up)}) return; requestRefresh(); })()`); stats.notif++; }catch(e){} }, jit()/2);
+     return {data:r.rows,error:null}; }
+  stats.casFail++; return {data:[],error:null}; } }
+// ---- device ----
+async function mkDevice(idx){ const pg=new Client({host:'/tmp/pgtest',port:55432,user:'postgres',database:DB}); await pg.connect(); await pg.query("select set_config('request.jwt.claims',$1,false)",[CL]);
+  const dev={idx,pg,errors:[],syncErr:0,log:{taps:[],finish:[]},finishMs:[],saveMs:[],pendingPicker:null};
+  const client={ from:t=>new Q(dev,t), channel(){return {on(){return this;},subscribe(){return this;}};},
+    async rpc(fn,args){ await sleep(jit()/2); stats.lockRpc+=/lock/.test(fn)?1:0; let sql,p;
+      const M={sm_lock_acquire:['select sm_lock_acquire($1,$2) r',['p_holder','p_ttl_ms']],sm_lock_release:['select sm_lock_release($1) r',['p_holder']],
+        sm_court_apply:null,sm_court_seed:['select * from sm_court_seed($1,$2,$3,$4::jsonb)',['p_match_id','p_a','p_b','p_players']],sm_court_serve_set:['select * from sm_court_serve_set($1,$2,$3)',['p_match_id','p_st','p_idx']],
+        sm_court_set:null,sm_court_clear:['select sm_court_clear($1) r',['p_match_id']]};
+      if(fn==='sm_court_apply'){ const ks=['p_match_id','p_team','p_idx','p_type','p_delta']; if('p_op_id' in args) ks.push('p_op_id'); sql=`select * from sm_court_apply(${ks.map((_,i)=>'$'+(i+1)).join(',')})`; p=ks.map(k=>args[k]); }
+      else if(fn==='sm_court_set'){ sql='select * from sm_court_set($1,$2,$3)'; p=[args.p_match_id,args.p_a,args.p_b]; }
+      else { const m=M[fn]; sql=m[0]; p=m[1].map(k=>k==='p_players'?JSON.stringify(args[k]):args[k]); }
+      try{ const r=await pg.query(sql,p); await sleep(jit()/2); const row=r.rows[0]; const data=row&&('r' in row)?row.r:row; if(row&&row.updated_at instanceof Date) row.updated_at=row.updated_at.toISOString(); return {data:data===undefined?null:data,error:null}; }
+      catch(e){ await sleep(jit()/2); return {data:null,error:{message:e.message,code:e.code==='42883'?'PGRST202':e.code}}; } } };
+  const sb={ console:{log(){},info(){},warn(){},error:(...a)=>dev.errors.push(a.map(x=>String(x&&x.message||x)).join(' ').slice(0,160))},
+    setTimeout,clearTimeout,setInterval,clearInterval,Date,Math,JSON,Promise,Object,Array,Map,Set,Number,String,Error,parseInt,parseFloat,isFinite,Boolean,Symbol,RegExp,
+    supabaseClient:client,STATE_ROW_ID:1,window:{scoreDashboardOpen:false,scoreDashboardMatchId:null},localStorage:{getItem(){return null;},setItem(){}},navigator:{},
+    document:{getElementById:id=>({value:id==='totalCourts'?String(N):'2',files:[]}),querySelector(){return null;}},
+    timers:{},roundMixTimerRuntime:{},syncRoundMixTimerRuntime(){},roundMixElapsed:(id,t)=>t,syncTimers(){},init(){},
+    alert(){},confirm(){return true;},pickRoundMixReferee:()=>null,
+    openPlayerPicker:(cands,cur,cb)=>{ dev.pendingPicker=cb; }, openMultiPlayerPicker:(c,t,cb)=>{ dev.pendingMulti=cb; } };
+  for(const n of Object.keys(defs)) if(STUB.test(n)&&!(n in sb)) sb[n]=(()=>{});
+  const KW=new Set(['if','for','while','switch','catch','function','return','typeof','await','async','new','of','in','else','do','try','delete','void','throw','case']);
+  for(const m of fcode.matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)\s*\(/g)){ const n=m[1]; if(KW.has(n)||(n in sb)||(n in globalThis)||defs[n]&&!STUB.test(n)) continue; if(!(n in sb)) sb[n]=(()=>{}); }
+  sb.markSyncError=()=>{dev.syncErr++;}; sb.markSyncSaving=()=>{}; sb.markSyncSuccess=()=>{}; sb.markSyncProgress=()=>{}; sb.showSyncStatus=()=>{};
+  vm.createContext(sb);
+  vm.runInContext(`
+    const STATE_COLUMNS=['players','matches_history','active_matches','finance_transactions','finance_settings','rr_teams','rr_matches','rr_settings','rr_phase','rr_bracket'];
+    const _M3_COUNTERS=new Set(['a','b','scoreA','scoreB','matchPoints','matchOuts','matchFaults']);
+    const USE_WRITE_LOCK=${LOCK}; const COURT_ROWS=true; const _LOCK_HOLDER='dev${idx}-'+Math.random().toString(36).slice(2); let _lockDepth=0;
+    let _courtOpSeq=0,_courtOpIdSupported=true,courtRenderTimer=null; const courtPending={},courtChain={},courtScores={},courtServeLocal={},courtUndoStack={};
+    var lastError=null,syncProgress=0;
+    var players=[],matchesHistory=[],activeMatches=[],roundMixPreview=[],financeTransactions=[],financeSettings={payPerPlay:0},
+        rrTeams=[],rrMatches=[],rrSettings={},rrPhase='setup',rrBracket=[],eventRegistry={activeEventId:null,events:[]},attendance={},
+        stateLoaded=true,pendingScoreOps=0,saveInFlight=false,savePending=false,refreshRunning=false,refreshTimer=null,
+        lastSyncedRow=null,scoreFlushDelay=250,lastApplyAttempts=1,applyCycleEma=500,lastRoundMixFailReason='',scoreOpQueue=Promise.resolve(),scoreBatch=[],scoreBatchTimer=null,
+        roundMixMutationQueue=Promise.resolve(),currentEventMode='match';
+    ${fcode}
+  `,sb);
+  dev.ctx=sb; dev.run=c=>vm.runInContext(c,sb); return dev; }
+module.exports={};
+async function main(){
+  const admin=new Client({host:'/tmp/pgtest',port:55432,user:'postgres',database:DB}); await admin.connect();
+  // ---- data awal (DB uji, bukan Production) ----
+  const players=Array.from({length:NPLAY},(_,i)=>({id:'p'+(i+1),name:'Pemain '+(i+1),gender:i%2?'F':'M',level:[1,2,3,4][i%4],status:'active',deposit:0,birthDate:'1995-01-01',
+    stats:{played:0,wins:0,points:0,out:0,fault:0,errors:0},careerStats:{played:20,wins:9,points:300,out:12,fault:8,errors:20},lastPartners:[],lastOpponents:[]}));
+  const inEvent=players.slice(0,NPLAY-N); const att={}; inEvent.forEach(p=>att[p.id]=true);   // N pemain terakhir = member yang BELUM masuk event
+  const mkEv=(id,hist)=>({id,name:id,mode:'match',status:'finished',attendance:att,snapshot:{playerStats:{},rotation:{},attendance:att,roundMixPreview:[],activeMatches:[],rrTeams:[],rrMatches:[],rrSettings:{totalCourts:N,teamSize:2},rrPhase:'setup',rrBracket:[],
+     matchesHistory:Array.from({length:hist},(_,k)=>({id:'h'+id+k,round:1,courtName:'Lapangan 1',scoreA:21,scoreB:15,time:800,teamA:[0,1].map(j=>({...players[(k+j)%NPLAY],matchPoints:10})),teamB:[2,3].map(j=>({...players[(k+j+2)%NPLAY],matchPoints:7}))}))}});
+  const cur=mkEv('ev1',0); cur.status='draft'; cur.snapshot.playerStats=Object.fromEntries(players.map(p=>[p.id,{played:0,wins:0,points:0,out:0,fault:0,errors:0}])); cur.snapshot.rotation=Object.fromEntries(players.map(p=>[p.id,{lastPartners:[],lastOpponents:[]}]));
+  const events=[mkEv('old0',150),mkEv('old1',150),cur];
+  await admin.query('delete from sm_court_score; delete from sm_court_op; delete from sport_manager_state_history; update sm_write_lock set holder=null,expires_at=\'epoch\'');
+  await admin.query(`update sport_manager_state set players=$1::jsonb,matches_history='[]',active_matches='[]',finance_transactions='[]',finance_settings='{"payPerPlay":0}',rr_teams='[]',rr_matches='[]',rr_bracket='[]',rr_phase='setup',
+     rr_settings=$2::jsonb, updated_at=now() where id=1`,[JSON.stringify(players),JSON.stringify({totalCourts:N,teamSize:2,__eventRegistry:{activeEventId:'ev1',events,picAssignments:{hostwasitIds:[]}}})]);
+  const initRow=(await admin.query('select * from sport_manager_state where id=1')).rows[0]; initRow.updated_at=(await admin.query('select updated_at::text u from sport_manager_state')).rows[0].u;
+  devs=[]; for(let i=0;i<N;i++) devs.push(await mkDevice(i));
+  for(const d of devs) d.run(`(function(){ const data=${JSON.stringify(initRow)}; applyServerRow(data); eventRegistry.activeEventId='ev1'; ensurePicRegistry(); restoreEvent(eventRegistry.events.find(e=>e.id==='ev1'),false); })()`);
+  const dbg=(...a)=>{ if(process.env.DEBUG) console.error('[dbg]',...a); };
+  dbg('generate'); const gen=await devs[0].run('generateMatches()'); dbg('generate selesai ok=',gen,'aktif=',devs[0].run('activeMatches').length,'next=',devs[0].run('roundMixPreview').length,'err=',JSON.stringify(devs[0].errors.slice(0,3))); for(const d of devs) await d.run('runRefresh()').catch(()=>{});
+  const T0=Date.now(); const sync=()=>Promise.all(devs.map(d=>d.run('scoreOpQueue').catch(()=>{})));
+  const added={},toggled={},swapped={},finishedIds=[],clicks={};
+  // ---- skenario: tiap device di lapanganya sendiri; ronde: ketuk skor -> BARRIER -> semua aksi state BERSAMAAN ----
+  const waitMatch=async(d,seen)=>{ const court='Lapangan '+(d.idx+1); for(let w=0;w<400;w++){ const m=d.run('activeMatches').find(x=>x.courtName===court&&!seen.has(x.id)); if(m) return m; await sleep(300); } return null; };
+  const seen=devs.map(()=>new Set()); let barrierPromise;
+  for(let r=1;r<=ROUNDS;r++){
+    dbg('ronde',r,'menunggu match');
+    const ms=await Promise.all(devs.map(async d=>{ const m=await waitMatch(d,seen[d.idx]); if(m) seen[d.idx].add(m.id); return m; }));
+    if(ms.some(m=>!m)) { violations.push(`ronde ${r}: ada lapangan tanpa match baru (NEXT/ronde hilang?)`); break; }
+    // (a) ganti pemain lewat kode asli editMatchPlayerName di ronde 1 untuk device genap
+    if(r===1) await Promise.all(devs.filter(d=>d.idx%2===0).map(async d=>{ const m=ms[d.idx];
+       const cand=d.run(`(function(){ const inUse=new Set([...activeMatches].flatMap(x=>[...x.teamA,...x.teamB].map(p=>p.id))); return players.filter(p=>p.status==='active'&&activeEvent().attendance[p.id]&&!inUse.has(p.id)).map(p=>p.id); })()`);
+       dbg('swap cand',d.idx,cand.length);
+       const pick=cand[Math.floor(cand.length/ (N||1))*0 + (d.idx/2)%cand.length]; if(!pick) return;
+       d.run(`editMatchPlayerName(${JSON.stringify(m.id)},'teamA',0)`); const cb=d.pendingPicker; dbg('picker',!!cb,JSON.stringify(d.errors.slice(-2))); if(cb){ cb(pick); swapped[m.id]=pick; } }));
+    await sleep(1500*PROF.rtt/40);
+    // (b) ketukan skor lewat kode asli updateScore (jalur COURT_ROWS: sm_court_apply)
+    await Promise.all(devs.map(async d=>{ const m=ms[d.idx]; const exp=clicks[m.id]={a:0,b:0};
+       for(let k=0;k<TARGET*2;k++){ const team=k%2?'teamB':'teamA', type=k%5===4?'fault':'point'; 
+         if(type==='point'){ team==='teamA'?exp.a++:exp.b++; } else { team==='teamA'?exp.b++:exp.a++; }
+         d.run(`updateScore(${JSON.stringify(m.id)},${JSON.stringify(team)},${k%2},${JSON.stringify(type)},false)`); await sleep(60); } }));
+    await Promise.all(devs.map(d=>d.run('courtDrain('+JSON.stringify(ms[d.idx].id)+')').catch(()=>{}))); await sync();
+    // (c) BARRIER: semua device melakukan beberapa aksi state SEKALIGUS (selesai match, tambah member+masuk event, ubah hadir/waiting list)
+    let go; barrierPromise=new Promise(res=>go=res);
+    const tasks=devs.map(async d=>{ await barrierPromise; const m=ms[d.idx], t0=Date.now();
+      // Urutan per device (seperti operator sungguhan: satu aksi selesai dulu), tetapi SEMUA device mulai bersamaan.
+      let ok=await d.run(`finishMatch(${JSON.stringify(m.id)},false)`); let tr=0; while(ok===false&&tr<6){ tr++; stats.finishRetry++; await sleep(1500); await d.run('runRefresh()').catch(()=>{}); ok=await d.run(`finishMatch(${JSON.stringify(m.id)},false)`); }
+      if(ok===false) stats.finishFail++; if(ok!==false) finishedIds.push(m.id); d.finishMs.push(Date.now()-t0);
+      if(MIX){
+        const newId='n'+r+'_'+d.idx;
+        d.run(`players.push({id:${JSON.stringify(newId)},name:'Baru ${r}-${d.idx}',gender:'M',level:2,status:'active',deposit:0,stats:{played:0,wins:0,points:0,out:0,fault:0},careerStats:{played:0,wins:0,points:0,out:0,fault:0,errors:0},ready:false})`);
+        const sv=await d.run('saveData()'); if(sv!==false) added[newId]=true; d.run('addEventParticipant()'); const cb=d.pendingMulti; if(cb){ await cb([newId]); }
+        const wid=d.run(`(function(){ const inUse=new Set([...activeMatches,...roundMixPreview].flatMap(x=>[...x.teamA,...x.teamB].map(p=>p.id))); const att=activeEvent().attendance; const c=players.filter(p=>p.id.startsWith('p')&&att[p.id]===true&&!inUse.has(p.id)).map(p=>p.id); return c[${d.idx}%Math.max(1,c.length)]; })()`);
+        if(wid){ await d.run(`toggleEventAttendance(${JSON.stringify(wid)})`); toggled[wid]=false; }
+      } });
+    await sleep(200); go(); await Promise.all(tasks);
+    for(const d of devs) await d.run('runRefresh()').catch(()=>{}); await sleep(1200); for(const d of devs) await d.run('flushScoreBatch(); scoreOpQueue').catch(()=>{});
+  }
+  const wall=(Date.now()-T0)/1000;
+  // ---- verifikasi dari database (sumber kebenaran) ----
+  const row=(await admin.query('select * from sport_manager_state where id=1')).rows[0];
+  const reg=row.rr_settings.__eventRegistry, ev=reg.events.find(e=>e.id==='ev1'), snap=ev.snapshot, hist=snap.matchesHistory||[], act=snap.activeMatches||[], pv=snap.roundMixPreview||[];
+  const res=[]; const chk=(name,ok,detail)=>res.push({name,ok,detail});
+  const pids=new Set(row.players.map(p=>p.id));
+  chk('peserta: semua member baru ada di Data Member (tidak hilang/ganda)', Object.keys(added).every(id=>row.players.filter(p=>p.id===id).length===1), `${Object.keys(added).filter(id=>row.players.some(p=>p.id===id)).length}/${Object.keys(added).length}; jumlah id ganda=${row.players.length-pids.size}`);
+  chk('peserta: semua member baru masuk daftar event (waiting list)', Object.keys(added).every(id=>ev.attendance&&ev.attendance[id]===true||(snap.attendance&&snap.attendance[id]===true)), `${Object.keys(added).filter(id=>(ev.attendance&&ev.attendance[id]===true)||(snap.attendance&&snap.attendance[id]===true)).length}/${Object.keys(added).length}`);
+  const attNow={...(snap.attendance||{}),...(ev.attendance||{})};
+  chk('waiting list: perubahan hadir->tidak hadir tiap device tersimpan', Object.keys(toggled).every(id=>attNow[id]===false), `${Object.keys(toggled).filter(id=>attNow[id]===false).length}/${Object.keys(toggled).length}`);
+  const expFinish=finishedIds.length;
+  chk('riwayat: semua match selesai tercatat tepat 1x', hist.length===expFinish&&new Set(hist.map(m=>m.id)).size===hist.length&&finishedIds.every(id=>hist.some(h=>h.id===id)), `riwayat=${hist.length}, selesai=${expFinish}, ganda=${hist.length-new Set(hist.map(m=>m.id)).size}`);
+  chk('riwayat: kolom matches_history == snapshot event', row.matches_history.length===hist.length, `${row.matches_history.length} vs ${hist.length}`);
+  let scoreBad=0; for(const h of hist){ const e=clicks[h.id]; if(e&&(h.scoreA!==e.a||h.scoreB!==e.b)) scoreBad++; }
+  chk('skor: skor akhir di riwayat = jumlah klik', scoreBad===0, `tidak cocok=${scoreBad}/${hist.length}`);
+  const sw=Object.entries(swapped); const swOk=sw.filter(([mid,pid])=>{ const h=hist.find(x=>x.id===mid); return h&&[...h.teamA,...h.teamB].some(p=>p.id===pid); }).length;
+  chk('ganti pemain (✏️): pemain pengganti benar-benar tercatat bermain', swOk===sw.length, `${swOk}/${sw.length}`);
+  const rec={}; hist.forEach(m=>{ const w=m.scoreA>m.scoreB?'A':m.scoreB>m.scoreA?'B':null; [['A',m.teamA],['B',m.teamB]].forEach(([t,l])=>l.forEach(p=>{ const s=rec[p.id]=rec[p.id]||{played:0,wins:0,points:0}; s.played++; if(w===t)s.wins++; s.points+=p.matchPoints||0; })); });
+  const bad=row.players.filter(p=>{ const r=rec[p.id]||{played:0,wins:0,points:0}; return p.stats.played!==r.played||p.stats.wins!==r.wins||p.stats.points!==r.points; }).length;
+  chk('statistik pemain (main/menang/poin) = hitungan dari riwayat', bad===0, `tidak cocok=${bad}/${row.players.length}`);
+  const snapBad=Object.entries(snap.playerStats||{}).filter(([id,s])=>(rec[id]?.played||0)!==s.played).length;
+  chk('statistik di snapshot event = riwayat', snapBad===0, `tidak cocok=${snapBad}`);
+  let rotBad=0; for(const h of hist){ for(const [a,b] of [[0,1]]){ for(const t of [h.teamA,h.teamB]){ const rot=snap.rotation||{}; const x=rot[t[a].id]; if(!x||!(x.lastPartners||[]).includes(t[b].id)) rotBad++; } } }
+  chk('rotasi: partner dari tiap match tercatat di rotasi', rotBad===0, `hilang=${rotBad}`);
+  const ids=act.flatMap(m=>[...m.teamA,...m.teamB].map(p=>p.id)), pvids=pv.flatMap(m=>[...m.teamA,...m.teamB].map(p=>p.id));
+  chk('ronde/match aktif: tiap lapangan tepat 1 match, tanpa pemain ganda', new Set(act.map(m=>m.courtName)).size===act.length&&new Set(ids).size===ids.length&&act.length===N, `match aktif=${act.length}/${N}`);
+  chk('NEXT: tanpa pemain ganda, tidak bentrok dengan yang sedang main', new Set(pvids).size===pvids.length&&!pvids.some(i=>ids.includes(i)), `NEXT=${pv.length}`);
+  chk('NEXT: tiap lapangan yang main punya NEXT (selama pemain menunggu cukup)', pv.length>=Math.min(act.length, Math.floor((row.players.filter(p=>p.status==='active'&&attNow[p.id]).length)/4)), `NEXT=${pv.length} untuk ${act.length} lapangan`);
+  const rounds=hist.map(m=>m.round); chk('ronde: nomor ronde terisi', rounds.every(x=>Number.isFinite(x)), `ronde=${[...new Set(rounds)].sort().join(',')}`);
+  const pct=(a,q)=>{ const s=[...a].sort((x,y)=>x-y); return s.length?s[Math.min(s.length-1,Math.floor(s.length*q))]:0; };
+  const fm=devs.flatMap(d=>d.finishMs), hs=(await admin.query('select count(*)::int n from sport_manager_state_history')).rows[0].n;
+  const errAgg={}; devs.forEach(d=>d.errors.forEach(e=>{ const k=e.slice(0,90); errAgg[k]=(errAgg[k]||0)+1; }));
+  const out={config:{N,lock:LOCK,profile:PROFILE,rounds:ROUNDS,pemain:NPLAY,row_kb:Math.round(stats.maxRow/1024)},wall_s:+wall.toFixed(1),
+    semua_lulus:res.every(r=>r.ok)&&violations.length===0, pemeriksaan:res.map(r=>`${r.ok?'LULUS':'GAGAL'}  ${r.name}  [${r.detail}]`), pelanggaran:violations,
+    performa:{tulis_sukses:stats.writes,cas_ditolak:stats.casFail,persen_cas_ditolak:+(stats.casFail/Math.max(1,stats.casFail+stats.writes)*100).toFixed(0),panggilan_lock:stats.lockRpc,baca:stats.reads,unduh_mb:+(stats.bytesDown/1e6).toFixed(1),
+      aksi_total_ms:{median:pct(fm,.5),p90:pct(fm,.9),maks:fm.length?Math.max(...fm):0},tombol_selesai_diulang:stats.finishRetry,selesai_gagal_total:stats.finishFail,updated_at_sama_dua_kali:stats.sameTs,error_sinkron_ke_user:devs.reduce((s,d)=>s+d.syncErr,0),snapshot_backup:hs},
+    console_error:Object.entries(errAgg).slice(0,5).map(([k,v])=>v+'x '+k)};
+  console.log(JSON.stringify(out,null,1));
+  for(const d of devs) await d.pg.end(); await admin.end(); process.exit(0);
+}
+main().catch(e=>{ console.error('HARNESS ERROR',e); process.exit(2); });
