@@ -3246,6 +3246,25 @@ async function deletePicRole(roleId){
     }
     function courtDrain(matchId) { return courtChain[matchId] || Promise.resolve(); }
 
+    // ID unik per klik (idempotensi). Tanpa crypto.randomUUID (browser lama) tetap unik cukup untuk 1 sesi.
+    function courtNewOpId() {
+        try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+        return 'op-' + (typeof _LOCK_HOLDER === 'string' ? _LOCK_HOLDER : 'dev') + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10) + '-' + (++_courtOpSeq);
+    }
+    let _courtOpSeq = 0;
+    // Jika database belum punya fungsi versi p_op_id (belum dimigrasi), jatuh ke pemanggilan lama supaya skor tetap jalan.
+    let _courtOpIdSupported = true;
+    async function courtApplyRpc(args, opId) {
+        if (_courtOpIdSupported) {
+            const res = await supabaseClient.rpc('sm_court_apply', Object.assign({}, args, { p_op_id: opId }));
+            const code = res && res.error && res.error.code;
+            if (!(code === 'PGRST202' || code === '42883')) return res;
+            _courtOpIdSupported = false;
+            console.warn('[COURT] database belum mendukung p_op_id, memakai mode lama');
+        }
+        return supabaseClient.rpc('sm_court_apply', args);
+    }
+
     // ============================================================================
     // TAMPILAN LAPANGAN (landscape) + PELACAK SERVIS
     // Posisi bola dihitung dari aturan ganda badminton: tim yang menang reli servis berikutnya;
@@ -5545,12 +5564,15 @@ async function deletePicRole(roleId){
 
         if (COURT_ROWS && localMatch) {
             // Jalur baru: baris sendiri per lapangan, dihitung atomik di database.
+            // operation_id dibuat SEKALI per klik dan dipakai ulang di setiap percobaan ulang, supaya
+            // database bisa menolak ketukan kembar kalau respons sebelumnya hilang di jaringan.
+            const _opId = courtNewOpId();
             courtEnqueue(matchId, async () => {
                 if (_courtSeed) {
                     const sd = await supabaseClient.rpc('sm_court_seed', { p_match_id: matchId, p_a: _courtSeed.a, p_b: _courtSeed.b, p_players: _courtSeed.players });
                     if (sd.error) return sd;
                 }
-                return supabaseClient.rpc('sm_court_apply', { p_match_id: matchId, p_team: team, p_idx: playerIdx, p_type: type, p_delta: delta });
+                return courtApplyRpc({ p_match_id: matchId, p_team: team, p_idx: playerIdx, p_type: type, p_delta: delta }, _opId);
             });
             return;
         }
