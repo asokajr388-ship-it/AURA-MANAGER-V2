@@ -1,0 +1,14 @@
++     0ms dev0 mutasi MULAI players=9 lastSynced.players=9
++   487ms dev0 mutasi SELESAI hasil=true players=9 lastSynced.players=9 <- layar diganti dengan salinan server
++   661ms dev0 mutasi MULAI players=9 lastSynced.players=9
++  1091ms dev0 mutasi SELESAI hasil=true players=9 lastSynced.players=9 <- layar diganti dengan salinan server
++  3485ms dev0 finishMatch MULAI
++  3526ms dev0 saveData MULAI players=10 lastSynced.players=9
++  3530ms dev0 mutasi MULAI players=10 lastSynced.players=9
++  3564ms dev0   simpan: ambil snapshot lokal players=10 (baseline=9)
++  3973ms dev0 mutasi SELESAI hasil=true players=9 lastSynced.players=9 <- layar diganti dengan salinan server
++  3973ms dev0 finishMatch SELESAI hasil=true
++  4073ms dev0   simpan: ambil snapshot lokal players=9 (baseline=9)
++  4493ms dev0 saveData SELESAI hasil=true players=9 lastSynced.players=9
++  4503ms dev0 mutasi MULAI players=9 lastSynced.players=9
++  4938ms dev0 mutasi SELESAI hasil=true players=9 lastSynced.players=9 <- layar diganti dengan salinan server

@@ -1,0 +1,60 @@
+--- index.html	2026-12-01 10:14:43.585649440 +0700
++++ /tmp/claude-0/-home-claude/3db45261-9576-58af-9619-1ce8fd76ffcf/scratchpad/s2a/proto.html	2026-12-02 10:43:54.554313053 +0700
+@@ -2687,7 +2687,7 @@
+ 
+     async function runRefresh() {
+         // Jangan menimpa layar selagi masih ada perubahan lokal yang belum selesai terkirim
+-        if (pendingScoreOps > 0 || saveInFlight || savePending || refreshRunning) {
++        if (pendingScoreOps > 0 || saveInFlight || savePending || refreshRunning || (_enqueueWrite._n > 0)) {
+             refreshTimer = setTimeout(runRefresh, 300);
+             return;
+         }
+@@ -2697,7 +2697,7 @@
+                 .from('sport_manager_state').select('*').eq('id', STATE_ROW_ID).single();
+             if (error || !data) { console.error('Gagal menyegarkan data:', error); return; }
+             // Selama menunggu jawaban server, mungkin ada perubahan lokal baru -> jangan timpa
+-            if (pendingScoreOps > 0 || saveInFlight || savePending) { requestRefresh(); return; }
++            if (pendingScoreOps > 0 || saveInFlight || savePending || (_enqueueWrite._n > 0)) { requestRefresh(); return; }
+             await loadCourtScores();
+             applyServerRow(data);
+         } finally {
+@@ -2967,7 +2967,9 @@
+         showSyncStatus('error', '🔴 Data belum tersimpan', detail);
+     }
+ 
+-    async function saveData() {
++    function _enqueueWrite(fn) { const q = _enqueueWrite._q || Promise.resolve(); const run = q.then(fn); _enqueueWrite._q = run.catch(() => {}); return run; }
++    function saveData() { _enqueueWrite._n = (_enqueueWrite._n || 0) + 1; return _enqueueWrite(() => saveDataInner()).finally(() => { _enqueueWrite._n--; }); }
++    async function saveDataInner() {
+         snapshotCurrentEvent();
+         init();
+         markSyncSaving('Menyiapkan perubahan untuk disimpan...', 8);
+@@ -2977,7 +2979,7 @@
+         saveInFlight = false;
+         if(savePending) {
+             savePending = false;
+-            const nextResult = await saveData();
++            const nextResult = await saveDataInner();
+             return nextResult;
+         }
+         if(result) markSyncSuccess();
+@@ -3701,7 +3703,8 @@
+             q=(fresh.updated_at==null)?q.is('updated_at',null):q.eq('updated_at',fresh.updated_at);
+             const {data:updData,error:updErr}=await q.select('id');
+             if(!updErr&&updData?.length){
+-                players=cloneJSON(view.players);matchesHistory=cloneJSON(view.matchesHistory);activeMatches=cloneJSON(view.activeMatches);roundMixPreview=cloneJSON(view.roundMixPreview||[]);financeTransactions=cloneJSON(view.financeTransactions);financeSettings=cloneJSON(view.financeSettings);rrTeams=cloneJSON(view.rrTeams);rrMatches=cloneJSON(view.rrMatches);rrSettings=cloneJSON(view.rrSettings);rrPhase=view.rrPhase;rrBracket=cloneJSON(view.rrBracket);eventRegistry=reg;eventRegistry.activeEventId=ev.id;
++                const _pend=(players||[]).filter(p=>!(lastSyncedRow&&lastSyncedRow.players||[]).some(q=>q.id===p.id)&&!view.players.some(q=>q.id===p.id));
++                players=cloneJSON(view.players).concat(cloneJSON(_pend));matchesHistory=cloneJSON(view.matchesHistory);activeMatches=cloneJSON(view.activeMatches);roundMixPreview=cloneJSON(view.roundMixPreview||[]);financeTransactions=cloneJSON(view.financeTransactions);financeSettings=cloneJSON(view.financeSettings);rrTeams=cloneJSON(view.rrTeams);rrMatches=cloneJSON(view.rrMatches);rrSettings=cloneJSON(view.rrSettings);rrPhase=view.rrPhase;rrBracket=cloneJSON(view.rrBracket);eventRegistry=reg;eventRegistry.activeEventId=ev.id;
+                 lastSyncedRow={...fresh,...patch};
+                 markSyncSuccess();
+                 return true;
+@@ -3718,7 +3721,8 @@
+     // (finish, generate, swap, attendance, dll.) tidak saling menabrak.
+     let roundMixMutationQueue = Promise.resolve();
+     function safeRoundMixMutation(mutateFn, options = {}) {
+-        const run = roundMixMutationQueue.then(() => safeRoundMixMutationCore(mutateFn, options));
++        _enqueueWrite._n = (_enqueueWrite._n || 0) + 1;
++        const run = _enqueueWrite(() => safeRoundMixMutationCore(mutateFn, options)).finally(() => { _enqueueWrite._n--; });
+         roundMixMutationQueue = run.catch(err => {
+             console.error('Round Mix mutation error:', err);
+             markSyncError('Perubahan Round Mix gagal disimpan.');
