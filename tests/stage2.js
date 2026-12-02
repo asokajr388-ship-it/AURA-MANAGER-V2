@@ -25,6 +25,7 @@ const have=new Set(), order=[]; (function add(n){ if(have.has(n)||!defs[n]||STUB
   for(const m of code.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) add(m[1]); })&&0; roots.forEach(function add2(n){ (function add(n){ if(have.has(n)||!defs[n]||STUB.test(n)) return; have.add(n); const code=grab(n); order.push(code); for(const m of code.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) add(m[1]); })(n); });
 const fcode=order.join('\n');
 // ---- klien Supabase tiruan -> Postgres nyata ----
+const LK={acq:0,acqFalse:0,waits:[],holds:[],timeouts:0,steals:0,lostRelease:0,cur:null};
 const stats={finishRetry:0,finishFail:0,reads:0,writes:0,casFail:0,notif:0,lockRpc:0,bytesDown:0,bytesUp:0,sameTs:0,maxRow:0}; const violations=[];
 let devs=[];
 const J=['players','matches_history','active_matches','finance_transactions','finance_settings','rr_teams','rr_matches','rr_settings','rr_bracket'];
@@ -58,7 +59,9 @@ async function mkDevice(idx){ const pg=new Client({host:'/tmp/pgtest',port:55432
       if(fn==='sm_court_apply'){ const ks=['p_match_id','p_team','p_idx','p_type','p_delta']; if('p_op_id' in args) ks.push('p_op_id'); sql=`select * from sm_court_apply(${ks.map((_,i)=>'$'+(i+1)).join(',')})`; p=ks.map(k=>args[k]); }
       else if(fn==='sm_court_set'){ sql='select * from sm_court_set($1,$2,$3)'; p=[args.p_match_id,args.p_a,args.p_b]; }
       else { const m=M[fn]; sql=m[0]; p=m[1].map(k=>k==='p_players'?JSON.stringify(args[k]):args[k]); }
-      try{ const r=await pg.query(sql,p); await sleep(jit()/2); const row=r.rows[0]; const data=row&&('r' in row)?row.r:row; if(row&&row.updated_at instanceof Date) row.updated_at=row.updated_at.toISOString(); return {data:data===undefined?null:data,error:null}; }
+      try{ const r=await pg.query(sql,p); await sleep(jit()/2); const row=r.rows[0];
+        if(fn==='sm_lock_acquire'){ LK.acq++; const ok=row&&row.r===true; if(!ok) LK.acqFalse++; else { if(LK.cur&&LK.cur!==args.p_holder) LK.steals++; LK.cur=args.p_holder; } }
+        if(fn==='sm_lock_release'){ if(LK.cur===args.p_holder) LK.cur=null; else LK.lostRelease++; } const data=row&&('r' in row)?row.r:row; if(row&&row.updated_at instanceof Date) row.updated_at=row.updated_at.toISOString(); return {data:data===undefined?null:data,error:null}; }
       catch(e){ await sleep(jit()/2); return {data:null,error:{message:e.message,code:e.code==='42883'?'PGRST202':e.code}}; } } };
   const sb={ console:{log(){},info(){},warn(){},error:(...a)=>dev.errors.push(a.map(x=>String(x&&x.message||x)).join(' ').slice(0,160))},
     setTimeout,clearTimeout,setInterval,clearInterval,Date,Math,JSON,Promise,Object,Array,Map,Set,Number,String,Error,parseInt,parseFloat,isFinite,Boolean,Symbol,RegExp,
@@ -71,6 +74,7 @@ async function mkDevice(idx){ const pg=new Client({host:'/tmp/pgtest',port:55432
   const KW=new Set(['if','for','while','switch','catch','function','return','typeof','await','async','new','of','in','else','do','try','delete','void','throw','case']);
   for(const m of fcode.matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)\s*\(/g)){ const n=m[1]; if(KW.has(n)||(n in sb)||(n in globalThis)||defs[n]&&!STUB.test(n)) continue; if(!(n in sb)) sb[n]=(()=>{}); }
   sb.markSyncError=()=>{dev.syncErr++;}; sb.markSyncSaving=()=>{}; sb.markSyncSuccess=()=>{}; sb.markSyncProgress=()=>{}; sb.showSyncStatus=()=>{};
+  sb.__lockRec=(ms,got)=>{ LK.waits.push(ms); if(!got) LK.timeouts++; }; sb.__lockHold=(ms)=>{ LK.holds.push(ms); };
   vm.createContext(sb);
   vm.runInContext(`
     const STATE_COLUMNS=['players','matches_history','active_matches','finance_transactions','finance_settings','rr_teams','rr_matches','rr_settings','rr_phase','rr_bracket'];
@@ -141,7 +145,7 @@ async function main(){
     await Promise.all(devs.map(d=>d.run('courtDrain('+JSON.stringify(ms[d.idx].id)+')').catch(()=>{}))); await sync();
     // (c) BARRIER: semua device melakukan beberapa aksi state SEKALIGUS (selesai match, tambah member+masuk event, ubah hadir/waiting list)
     let go; barrierPromise=new Promise(res=>go=res);
-    const tasksPar=devs.map(async d=>{ await barrierPromise; const m=ms[d.idx], t0=Date.now(); const newId='n'+r+'_'+d.idx; const jt=()=>Math.random()*STAG;
+    const tasksPar=()=>devs.map(async d=>{ await barrierPromise; const m=ms[d.idx], t0=Date.now(); const newId='n'+r+'_'+d.idx; const jt=()=>Math.random()*STAG;
       const wid=d.run(`(function(){ const inUse=new Set([...activeMatches,...roundMixPreview].flatMap(x=>[...x.teamA,...x.teamB].map(p=>p.id))); const att=activeEvent().attendance; const c=players.filter(p=>p.id.startsWith('p')&&att[p.id]===true&&!inUse.has(p.id)).map(p=>p.id); return c[${d.idx}%Math.max(1,c.length)]; })()`);
       const ops=[
         (async()=>{ await sleep(jt()); const ok=await d.run(`finishMatch(${JSON.stringify(m.id)},false)`); if(ok===false){ stats.finishFail++; fails.finish++; } else finishedIds.push(m.id); })(),
@@ -150,7 +154,7 @@ async function main(){
            await sleep(jt()); d.run('addEventParticipant()'); const cb=d.pendingMulti; if(cb){ await cb([newId]); addedEvent[newId]=true; } })(),
         (async()=>{ await sleep(jt()); if(wid){ await d.run(`toggleEventAttendance(${JSON.stringify(wid)})`); toggled[wid]=false; } })() ];
       await Promise.all(ops); d.finishMs.push(Date.now()-t0); });
-    const tasks=PAR?tasksPar:devs.map(async d=>{ await barrierPromise; const m=ms[d.idx], t0=Date.now();
+    const tasks=PAR?tasksPar():devs.map(async d=>{ await barrierPromise; const m=ms[d.idx], t0=Date.now();
       // Urutan per device (seperti operator sungguhan: satu aksi selesai dulu), tetapi SEMUA device mulai bersamaan.
       let ok=await d.run(`finishMatch(${JSON.stringify(m.id)},false)`); let tr=0; while(ok===false&&tr<6){ tr++; stats.finishRetry++; await sleep(1500); await d.run('runRefresh()').catch(()=>{}); ok=await d.run(`finishMatch(${JSON.stringify(m.id)},false)`); }
       if(ok===false){ stats.finishFail++; fails.finish++; } if(ok!==false) finishedIds.push(m.id); d.finishMs.push(Date.now()-t0);
@@ -203,6 +207,7 @@ async function main(){
     semua_lulus:res.every(r=>r.ok)&&violations.length===0, diag, pemeriksaan:res.map(r=>`${r.ok?'LULUS':'GAGAL'}  ${r.name}  [${r.detail}]`), pelanggaran:violations,
     performa:{tulis_sukses:stats.writes,cas_ditolak:stats.casFail,persen_cas_ditolak:+(stats.casFail/Math.max(1,stats.casFail+stats.writes)*100).toFixed(0),panggilan_lock:stats.lockRpc,baca:stats.reads,unduh_mb:+(stats.bytesDown/1e6).toFixed(1),
       aksi_total_ms:{median:pct(fm,.5),p90:pct(fm,.9),maks:fm.length?Math.max(...fm):0},tombol_selesai_diulang:stats.finishRetry,selesai_gagal_total:stats.finishFail,updated_at_sama_dua_kali:stats.sameTs,error_sinkron_ke_user:devs.reduce((s,d)=>s+d.syncErr,0),operasi_gagal_terlihat_user:fails,snapshot_backup:hs},
+    lock:{ttl_file:(process.env.TTLTAG||'8000'),acquire_panggilan:LK.acq,acquire_ditolak:LK.acqFalse,tunggu_ms:{median:pct(LK.waits,.5),p90:pct(LK.waits,.9),maks:LK.waits.length?Math.max(...LK.waits):0},lock_tidak_didapat_failopen:LK.timeouts,tahan_ms:{median:pct(LK.holds,.5),p90:pct(LK.holds,.9),maks:LK.holds.length?Math.max(...LK.holds):0},lock_direbut_sebelum_selesai:LK.steals,release_lock_yang_sudah_hilang:LK.lostRelease},
     console_error:Object.entries(errAgg).slice(0,5).map(([k,v])=>v+'x '+k)};
   console.log(JSON.stringify(out,null,1));
   for(const d of devs) await d.pg.end(); await admin.end(); process.exit(0);
