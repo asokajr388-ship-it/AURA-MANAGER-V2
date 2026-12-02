@@ -1,0 +1,74 @@
++     0ms dev0 mutasi MULAI players=27 lastSynced.players=27
++   645ms dev0 mutasi SELESAI hasil=true players=27 lastSynced.players=27 <- layar diganti dengan salinan server
++  1131ms dev0 mutasi MULAI players=27 lastSynced.players=27
++  1131ms dev2 mutasi MULAI players=27 lastSynced.players=27
++  1593ms dev0 mutasi SELESAI hasil=true players=27 lastSynced.players=27 <- layar diganti dengan salinan server
++  2289ms dev2 mutasi SELESAI hasil=true players=27 lastSynced.players=27 <- layar diganti dengan salinan server
++  4674ms dev2 finishMatch MULAI
++  4674ms dev1 finishMatch MULAI
++  4703ms dev2 saveData MULAI players=28 lastSynced.players=27
++  4708ms dev0 finishMatch MULAI
++  4708ms dev1 saveData MULAI players=28 lastSynced.players=27
++  4710ms dev2 mutasi MULAI players=28 lastSynced.players=27
++  4715ms dev1 mutasi MULAI players=28 lastSynced.players=27
++  4743ms dev1   simpan: ambil snapshot lokal players=28 (baseline=27) | snapshot-event-lokal event[aktif=vql0,6anh,txvh riwayat=0] | baseline-event event[aktif=vql0,6anh,txvh riwayat=0]
++  4745ms dev0 mutasi MULAI players=27 lastSynced.players=27
++  4764ms dev0 saveData MULAI players=28 lastSynced.players=27
++  5167ms dev1 saveData SELESAI hasil=true players=28 lastSynced.players=28
++  5282ms dev2   simpan: ambil snapshot lokal players=28 (baseline=27) | snapshot-event-lokal event[aktif=vql0,6anh,txvh riwayat=0] | baseline-event event[aktif=vql0,6anh,txvh riwayat=0]
++  5754ms dev2 saveData SELESAI hasil=true players=29 lastSynced.players=29
++  5981ms dev0   simpan: ambil snapshot lokal players=28 (baseline=27) | snapshot-event-lokal event[aktif=vql0,6anh,txvh riwayat=0] | baseline-event event[aktif=vql0,6anh,txvh riwayat=0]
++  6339ms dev0 mutasi SELESAI hasil=true players=29 lastSynced.players=29 <- layar diganti dengan salinan server
++  6339ms dev0 finishMatch SELESAI hasil=true
++  6682ms dev0   simpan: ambil snapshot lokal players=29 (baseline=29) | snapshot-event-lokal event[aktif=ojw2,6anh,txvh riwayat=1] | baseline-event event[aktif=ojw2,6anh,txvh riwayat=1]
++  6948ms dev2 mutasi SELESAI hasil=true players=29 lastSynced.players=29 <- layar diganti dengan salinan server
++  6948ms dev2 mutasi MULAI players=29 lastSynced.players=29
++  6948ms dev2 finishMatch SELESAI hasil=true
++  7241ms dev0   simpan: ambil snapshot lokal players=29 (baseline=29) | snapshot-event-lokal event[aktif=ojw2,6anh,txvh riwayat=1] | baseline-event event[aktif=ojw2,6anh,txvh riwayat=1]
++  7441ms dev2 mutasi SELESAI hasil=true players=29 lastSynced.players=29 <- layar diganti dengan salinan server
++  7780ms dev1 mutasi SELESAI hasil=true players=29 lastSynced.players=29 <- layar diganti dengan salinan server
++  7780ms dev1 mutasi MULAI players=29 lastSynced.players=29
++  7780ms dev1 finishMatch SELESAI hasil=true
++  7880ms dev0   simpan: ambil snapshot lokal players=29 (baseline=29) | snapshot-event-lokal event[aktif=ojw2,6anh,txvh riwayat=1] | baseline-event event[aktif=ojw2,6anh,txvh riwayat=1]
++  8230ms dev1 mutasi SELESAI hasil=true players=29 lastSynced.players=29 <- layar diganti dengan salinan server
++  8496ms dev0   simpan: ambil snapshot lokal players=29 (baseline=29) | snapshot-event-lokal event[aktif=ojw2,6anh,txvh riwayat=1] | baseline-event event[aktif=ojw2,6anh,txvh riwayat=1]
++  8904ms dev0 saveData SELESAI hasil=true players=29 lastSynced.players=29
++  8922ms dev0 mutasi MULAI players=29 lastSynced.players=29
++  9369ms dev0 mutasi SELESAI hasil=true players=29 lastSynced.players=29 <- layar diganti dengan salinan server
++ 13428ms dev0 saveData MULAI players=30 lastSynced.players=29
++ 13435ms dev0 finishMatch MULAI
++ 13456ms dev1 mutasi MULAI players=29 lastSynced.players=29
++ 13460ms dev0 mutasi MULAI players=30 lastSynced.players=29
++ 13463ms dev2 mutasi MULAI players=29 lastSynced.players=29
++ 13464ms dev1 saveData MULAI players=30 lastSynced.players=29
++ 13468ms dev2 finishMatch MULAI
++ 13477ms dev0   simpan: ambil snapshot lokal players=30 (baseline=29) | snapshot-event-lokal event[aktif=ojw2,c8y8,uxqc riwayat=3] | baseline-event event[aktif=ojw2,c8y8,uxqc riwayat=3]
++ 13501ms dev1 finishMatch MULAI
++ 13535ms dev2 saveData MULAI players=30 lastSynced.players=29
++ 13914ms dev0 saveData SELESAI hasil=true players=30 lastSynced.players=30
++ 14119ms dev2   simpan: ambil snapshot lokal players=30 (baseline=29) | snapshot-event-lokal event[aktif=ojw2,c8y8,uxqc riwayat=3] | baseline-event event[aktif=ojw2,c8y8,uxqc riwayat=3]
++ 14473ms dev2 mutasi SELESAI hasil=true players=30 lastSynced.players=30 <- layar diganti dengan salinan server
++ 14473ms dev2 mutasi MULAI players=30 lastSynced.players=30
++ 14738ms dev1   simpan: ambil snapshot lokal players=30 (baseline=29) | snapshot-event-lokal event[aktif=ojw2,c8y8,uxqc riwayat=3] | baseline-event event[aktif=ojw2,c8y8,uxqc riwayat=3]
++ 14805ms dev2   simpan: ambil snapshot lokal players=30 (baseline=30) | snapshot-event-lokal event[aktif=ojw2,c8y8,uxqc riwayat=3] | baseline-event event[aktif=ojw2,c8y8,uxqc riwayat=3]
++ 15014ms dev1 mutasi SELESAI hasil=true players=30 lastSynced.players=30 <- layar diganti dengan salinan server
++ 15014ms dev1 mutasi MULAI players=30 lastSynced.players=30
++ 15266ms dev1   simpan: ambil snapshot lokal players=30 (baseline=30) | snapshot-event-lokal event[aktif=ojw2,c8y8,uxqc riwayat=3] | baseline-event event[aktif=ojw2,c8y8,uxqc riwayat=3]
++ 15378ms dev2   simpan: ambil snapshot lokal players=30 (baseline=30) | snapshot-event-lokal event[aktif=ojw2,c8y8,uxqc riwayat=3] | baseline-event event[aktif=ojw2,c8y8,uxqc riwayat=3]
++ 15416ms dev1 mutasi SELESAI hasil=true players=30 lastSynced.players=30 <- layar diganti dengan salinan server
++ 15416ms dev1 finishMatch SELESAI hasil=true
++ 15892ms dev2 saveData SELESAI hasil=true players=30 lastSynced.players=30
++ 15953ms dev1   simpan: ambil snapshot lokal players=30 (baseline=30) | snapshot-event-lokal event[aktif=ojw2,ax79,uxqc riwayat=4] | baseline-event event[aktif=ojw2,ax79,uxqc riwayat=4]
++ 16405ms dev1 saveData SELESAI hasil=true players=30 lastSynced.players=30
++ 16426ms dev1 mutasi MULAI players=30 lastSynced.players=30
++ 16922ms dev2 mutasi SELESAI hasil=true players=30 lastSynced.players=30 <- layar diganti dengan salinan server
++ 16922ms dev2 mutasi MULAI players=30 lastSynced.players=30
++ 16922ms dev2 finishMatch SELESAI hasil=true
++ 17367ms dev1 mutasi SELESAI hasil=true players=30 lastSynced.players=30 <- layar diganti dengan salinan server
++ 17847ms dev2 mutasi SELESAI hasil=true players=30 lastSynced.players=30 <- layar diganti dengan salinan server
++ 18853ms dev0 mutasi SELESAI hasil=true players=30 lastSynced.players=30 <- layar diganti dengan salinan server
++ 18853ms dev0 mutasi MULAI players=30 lastSynced.players=30
++ 18853ms dev0 finishMatch SELESAI hasil=true
++ 19307ms dev0 mutasi SELESAI hasil=true players=30 lastSynced.players=30 <- layar diganti dengan salinan server
++ 19307ms dev0 mutasi MULAI players=30 lastSynced.players=30
++ 19769ms dev0 mutasi SELESAI hasil=true players=30 lastSynced.players=30 <- layar diganti dengan salinan server
