@@ -85,7 +85,10 @@ async function mkDevice(idx){ const pg=new Client({host:'/tmp/pgtest',port:55432
         roundMixMutationQueue=Promise.resolve(),currentEventMode='match';
     ${fcode}
   `,sb);
+  dev._mut=[]; sb.__rec=r=>{ dev._mut.push(r); return r; };
+  vm.runInContext(`{ const __o=safeRoundMixMutation; safeRoundMixMutation=function(...a){ return __o(...a).then(r=>__rec(r),e=>{ __rec(false); throw e; }); }; }`,sb);
   dev.ctx=sb; dev.run=c=>vm.runInContext(c,sb); return dev; }
+const waitMut=async(d,n0)=>{ for(let i=0;i<600&&d._mut.length<=n0;i++) await sleep(100); return d._mut.length>n0?d._mut[n0]:false; };
 module.exports={};
 async function main(){
   const admin=new Client({host:'/tmp/pgtest',port:55432,user:'postgres',database:DB}); await admin.connect();
@@ -106,7 +109,7 @@ async function main(){
   const dbg=(...a)=>{ if(process.env.DEBUG) console.error('[dbg]',...a); };
   dbg('generate'); const gen=await devs[0].run('generateMatches()'); dbg('generate selesai ok=',gen,'aktif=',devs[0].run('activeMatches').length,'next=',devs[0].run('roundMixPreview').length,'err=',JSON.stringify(devs[0].errors.slice(0,3))); for(const d of devs) await d.run('runRefresh()').catch(()=>{});
   const T0=Date.now(); const sync=()=>Promise.all(devs.map(d=>d.run('scoreOpQueue').catch(()=>{})));
-  const added={},toggled={},swapped={},finishedIds=[],clicks={};
+  const added={},toggled={},swapped={},finishedIds=[],clicks={}; const addedEvent={}; const fails={swap:0,add_member:0,add_event:0,toggle:0,finish:0};
   // ---- skenario: tiap device di lapanganya sendiri; ronde: ketuk skor -> BARRIER -> semua aksi state BERSAMAAN ----
   const waitMatch=async(d,seen)=>{ const court='Lapangan '+(d.idx+1); for(let w=0;w<400;w++){ const m=d.run('activeMatches').find(x=>x.courtName===court&&!seen.has(x.id)); if(m) return m; await sleep(300); } return null; };
   const seen=devs.map(()=>new Set()); let barrierPromise;
@@ -119,7 +122,7 @@ async function main(){
        const cand=d.run(`(function(){ const inUse=new Set([...activeMatches].flatMap(x=>[...x.teamA,...x.teamB].map(p=>p.id))); return players.filter(p=>p.status==='active'&&activeEvent().attendance[p.id]&&!inUse.has(p.id)).map(p=>p.id); })()`);
        dbg('swap cand',d.idx,cand.length);
        const pick=cand[Math.floor(cand.length/ (N||1))*0 + (d.idx/2)%cand.length]; if(!pick) return;
-       d.run(`editMatchPlayerName(${JSON.stringify(m.id)},'teamA',0)`); const cb=d.pendingPicker; dbg('picker',!!cb,JSON.stringify(d.errors.slice(-2))); if(cb){ cb(pick); swapped[m.id]=pick; } }));
+       const n0=d._mut.length; d.run(`editMatchPlayerName(${JSON.stringify(m.id)},'teamA',0)`); const cb=d.pendingPicker; dbg('picker',!!cb,JSON.stringify(d.errors.slice(-2))); if(cb){ cb(pick); const okm=await waitMut(d,n0); if(okm) swapped[m.id]=pick; else fails.swap++; } }));
     await sleep(1500*PROF.rtt/40);
     // (b) ketukan skor lewat kode asli updateScore (jalur COURT_ROWS: sm_court_apply)
     await Promise.all(devs.map(async d=>{ const m=ms[d.idx]; const exp=clicks[m.id]={a:0,b:0};
@@ -132,13 +135,13 @@ async function main(){
     const tasks=devs.map(async d=>{ await barrierPromise; const m=ms[d.idx], t0=Date.now();
       // Urutan per device (seperti operator sungguhan: satu aksi selesai dulu), tetapi SEMUA device mulai bersamaan.
       let ok=await d.run(`finishMatch(${JSON.stringify(m.id)},false)`); let tr=0; while(ok===false&&tr<6){ tr++; stats.finishRetry++; await sleep(1500); await d.run('runRefresh()').catch(()=>{}); ok=await d.run(`finishMatch(${JSON.stringify(m.id)},false)`); }
-      if(ok===false) stats.finishFail++; if(ok!==false) finishedIds.push(m.id); d.finishMs.push(Date.now()-t0);
+      if(ok===false){ stats.finishFail++; fails.finish++; } if(ok!==false) finishedIds.push(m.id); d.finishMs.push(Date.now()-t0);
       if(MIX){
         const newId='n'+r+'_'+d.idx;
         d.run(`players.push({id:${JSON.stringify(newId)},name:'Baru ${r}-${d.idx}',gender:'M',level:2,status:'active',deposit:0,stats:{played:0,wins:0,points:0,out:0,fault:0},careerStats:{played:0,wins:0,points:0,out:0,fault:0,errors:0},ready:false})`);
-        const sv=await d.run('saveData()'); if(sv!==false) added[newId]=true; d.run('addEventParticipant()'); const cb=d.pendingMulti; if(cb){ await cb([newId]); }
+        const sv=await d.run('saveData()'); if(sv!==false) added[newId]=true; else fails.add_member++; const nA=d._mut.length; d.run('addEventParticipant()'); const cb=d.pendingMulti; if(cb){ await cb([newId]); const okA=d._mut.length>nA?d._mut[nA]:false; if(okA) addedEvent[newId]=true; else fails.add_event++; }
         const wid=d.run(`(function(){ const inUse=new Set([...activeMatches,...roundMixPreview].flatMap(x=>[...x.teamA,...x.teamB].map(p=>p.id))); const att=activeEvent().attendance; const c=players.filter(p=>p.id.startsWith('p')&&att[p.id]===true&&!inUse.has(p.id)).map(p=>p.id); return c[${d.idx}%Math.max(1,c.length)]; })()`);
-        if(wid){ await d.run(`toggleEventAttendance(${JSON.stringify(wid)})`); toggled[wid]=false; }
+        if(wid){ const nT=d._mut.length; await d.run(`toggleEventAttendance(${JSON.stringify(wid)})`); const okT=await waitMut(d,nT); if(okT) toggled[wid]=false; else fails.toggle++; }
       } });
     await sleep(200); go(); await Promise.all(tasks);
     for(const d of devs) await d.run('runRefresh()').catch(()=>{}); await sleep(1200); for(const d of devs) await d.run('flushScoreBatch(); scoreOpQueue').catch(()=>{});
@@ -149,8 +152,8 @@ async function main(){
   const reg=row.rr_settings.__eventRegistry, ev=reg.events.find(e=>e.id==='ev1'), snap=ev.snapshot, hist=snap.matchesHistory||[], act=snap.activeMatches||[], pv=snap.roundMixPreview||[];
   const res=[]; const chk=(name,ok,detail)=>res.push({name,ok,detail});
   const pids=new Set(row.players.map(p=>p.id));
-  chk('peserta: semua member baru ada di Data Member (tidak hilang/ganda)', Object.keys(added).every(id=>row.players.filter(p=>p.id===id).length===1), `${Object.keys(added).filter(id=>row.players.some(p=>p.id===id)).length}/${Object.keys(added).length}; jumlah id ganda=${row.players.length-pids.size}`);
-  chk('peserta: semua member baru masuk daftar event (waiting list)', Object.keys(added).every(id=>ev.attendance&&ev.attendance[id]===true||(snap.attendance&&snap.attendance[id]===true)), `${Object.keys(added).filter(id=>(ev.attendance&&ev.attendance[id]===true)||(snap.attendance&&snap.attendance[id]===true)).length}/${Object.keys(added).length}`);
+  chk('peserta: semua member yang dilaporkan sukses ada di Data Member (tidak hilang/ganda)', Object.keys(added).every(id=>row.players.filter(p=>p.id===id).length===1), `${Object.keys(added).filter(id=>row.players.some(p=>p.id===id)).length}/${Object.keys(added).length}; jumlah id ganda=${row.players.length-pids.size}`);
+  chk('peserta: semua member yang dilaporkan sukses masuk daftar event (waiting list)', Object.keys(addedEvent).every(id=>ev.attendance&&ev.attendance[id]===true||(snap.attendance&&snap.attendance[id]===true)), `${Object.keys(addedEvent).filter(id=>(ev.attendance&&ev.attendance[id]===true)||(snap.attendance&&snap.attendance[id]===true)).length}/${Object.keys(addedEvent).length}`);
   const attNow={...(snap.attendance||{}),...(ev.attendance||{})};
   chk('waiting list: perubahan hadir->tidak hadir tiap device tersimpan', Object.keys(toggled).every(id=>attNow[id]===false), `${Object.keys(toggled).filter(id=>attNow[id]===false).length}/${Object.keys(toggled).length}`);
   const expFinish=finishedIds.length;
@@ -178,7 +181,7 @@ async function main(){
   const out={config:{N,lock:LOCK,profile:PROFILE,rounds:ROUNDS,pemain:NPLAY,row_kb:Math.round(stats.maxRow/1024)},wall_s:+wall.toFixed(1),
     semua_lulus:res.every(r=>r.ok)&&violations.length===0, pemeriksaan:res.map(r=>`${r.ok?'LULUS':'GAGAL'}  ${r.name}  [${r.detail}]`), pelanggaran:violations,
     performa:{tulis_sukses:stats.writes,cas_ditolak:stats.casFail,persen_cas_ditolak:+(stats.casFail/Math.max(1,stats.casFail+stats.writes)*100).toFixed(0),panggilan_lock:stats.lockRpc,baca:stats.reads,unduh_mb:+(stats.bytesDown/1e6).toFixed(1),
-      aksi_total_ms:{median:pct(fm,.5),p90:pct(fm,.9),maks:fm.length?Math.max(...fm):0},tombol_selesai_diulang:stats.finishRetry,selesai_gagal_total:stats.finishFail,updated_at_sama_dua_kali:stats.sameTs,error_sinkron_ke_user:devs.reduce((s,d)=>s+d.syncErr,0),snapshot_backup:hs},
+      aksi_total_ms:{median:pct(fm,.5),p90:pct(fm,.9),maks:fm.length?Math.max(...fm):0},tombol_selesai_diulang:stats.finishRetry,selesai_gagal_total:stats.finishFail,updated_at_sama_dua_kali:stats.sameTs,error_sinkron_ke_user:devs.reduce((s,d)=>s+d.syncErr,0),operasi_gagal_terlihat_user:fails,snapshot_backup:hs},
     console_error:Object.entries(errAgg).slice(0,5).map(([k,v])=>v+'x '+k)};
   console.log(JSON.stringify(out,null,1));
   for(const d of devs) await d.pg.end(); await admin.end(); process.exit(0);
