@@ -19,7 +19,7 @@ const STUB=/^(init|render|show|open|close|mark|display|toast|flash|beep|vibrate|
 const roots=['cloneJSON','activeEvent','ensureEventAttendance','applyPlayerStatsSnapshot','applyRotationSnapshot','buildGeneratedMatchesForView','refreshNextPreviewsInView','fillEmptyCourtsInView',
  'generateMatches','safeRoundMixMutationCore','safeRoundMixMutation','safeRoundMixMutationCore_raw','safeApplyToServer','safeApplyToServer_raw','flushScoreBatch','queueScoreOp','updateScore','finishMatch','requestRefresh','runRefresh',
  '_sleep','performSaveToSupabase','performSaveToSupabase_raw','withServerLock','saveData','waitForSaveIdle','currentColumnsSnapshot','snapshotCurrentEvent','columnsEqual','merge3','mergeArrById','forceServerCounters',
- 'applyMergedColumnsToState','applyServerRow','restoreEvent','toggleEventAttendance','addEventParticipant','editMatchPlayerName','syncRotationAfterPlayerSwap','courtEnqueue','courtDrain','courtNewOpId','courtApplyRpc','courtSeedFor',
+ 'applyMergedColumnsToState','applyServerRow','persistStateOnly','_enqueueWrite','saveDataInner','restoreEvent','toggleEventAttendance','addEventParticipant','editMatchPlayerName','syncRotationAfterPlayerSwap','courtEnqueue','courtDrain','courtNewOpId','courtApplyRpc','courtSeedFor',
  'loadCourtScores','courtScoreOfTeam','courtServeStep','courtServeOf','getEventRegistryFromSettings','rebuildRotationForView','todayISO','ensurePicRegistry','_m3eq','_m3obj','_m3ids'];
 const have=new Set(), order=[]; (function add(n){ if(have.has(n)||!defs[n]||STUB.test(n)) return; have.add(n); const code=grab(n); order.push(code);
   for(const m of code.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) add(m[1]); })&&0; roots.forEach(function add2(n){ (function add(n){ if(have.has(n)||!defs[n]||STUB.test(n)) return; have.add(n); const code=grab(n); order.push(code); for(const m of code.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) add(m[1]); })(n); });
@@ -157,7 +157,7 @@ async function main(){
            const sv=await p1; if(sv!==false) added[newId]=true; else fails.add_member++; d.saveRes=(d.saveRes||[]).concat([[newId,sv]]);
            if(p2){ const sv2=await p2; if(sv2!==false) added[newId2]=true; else fails.add_member++; }
            await sleep(jt()); d.run('addEventParticipant()'); const cb=d.pendingMulti; if(cb){ await cb([newId]); addedEvent[newId]=true; } })(),
-        (async()=>{ await sleep(jt()); if(wid){ await d.run(`toggleEventAttendance(${JSON.stringify(wid)})`); toggled[wid]=false; } })() ];
+        (async()=>{ await sleep(jt()); if(wid){ await d.run(`toggleEventAttendance(${JSON.stringify(wid)})`); toggled[wid]=false; } })() ].concat(RAPID?[(async()=>{ await sleep(jt()); await d.run('persistStateOnly()'); })()]:[]);
       await Promise.all(ops); d.finishMs.push(Date.now()-t0); });
     const tasks=PAR?tasksPar():devs.map(async d=>{ await barrierPromise; const m=ms[d.idx], t0=Date.now();
       // Urutan per device (seperti operator sungguhan: satu aksi selesai dulu), tetapi SEMUA device mulai bersamaan.

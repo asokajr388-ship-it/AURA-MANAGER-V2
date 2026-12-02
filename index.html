@@ -2412,7 +2412,8 @@ async function deletePicRole(roleId){
     // level-kolom yang sama dan aman dipakai banyak HP sekaligus.
     async function persistStateOnly() {
         markSyncSaving('Menyimpan perubahan event...', 8);
-        const result = await performSaveToSupabase();
+        // Lewat antrean tulis tunggal (sama dengan saveData & mutasi) supaya tidak berjalan paralel dengan keduanya.
+        const result = await _enqueueWrite(() => performSaveToSupabase());
         if (result) markSyncSuccess('Perubahan event tersimpan di server.');
         else markSyncError('Perubahan event belum berhasil disimpan.');
         return result;
