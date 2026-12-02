@@ -1,0 +1,114 @@
+{
+ "config": {
+  "N": 10,
+  "lock": true,
+  "profile": "lambat",
+  "rounds": 1,
+  "pemain": 90,
+  "row_kb": 524
+ },
+ "wall_s": 513.6,
+ "semua_lulus": true,
+ "diag": {
+  "finishedIds": [
+   "ml4l",
+   "zyoc",
+   "i1mz",
+   "hgin",
+   "ztdr",
+   "96zi",
+   "3zw7",
+   "5ez1",
+   "5qwh",
+   "622y"
+  ],
+  "aktif": [
+   "s345@Lapangan 1",
+   "3d6g@Lapangan 2",
+   "sdkg@Lapangan 3",
+   "ei92@Lapangan 4",
+   "9d1j@Lapangan 5",
+   "0alf@Lapangan 6",
+   "xyud@Lapangan 7",
+   "ij78@Lapangan 8",
+   "ktib@Lapangan 9",
+   "t0wu@Lapangan 10"
+  ],
+  "riwayat": [
+   "ml4l",
+   "zyoc",
+   "i1mz",
+   "hgin",
+   "ztdr",
+   "96zi",
+   "3zw7",
+   "5ez1",
+   "5qwh",
+   "622y"
+  ],
+  "aktifDuplikat": []
+ },
+ "pemeriksaan": [
+  "LULUS  peserta: semua member yang dilaporkan sukses ada di Data Member (tidak hilang/ganda)  [8/8; jumlah id ganda=0]",
+  "LULUS  peserta: semua member yang dilaporkan sukses masuk daftar event (waiting list)  [9/9]",
+  "LULUS  waiting list: perubahan hadir->tidak hadir tiap device tersimpan  [3/3]",
+  "LULUS  riwayat: semua match selesai tercatat tepat 1x  [riwayat=10, selesai=10, ganda=0]",
+  "LULUS  riwayat: kolom matches_history == snapshot event  [10 vs 10]",
+  "LULUS  skor: skor akhir di riwayat = jumlah klik  [tidak cocok=0/10]",
+  "LULUS  ganti pemain (✏️): pemain pengganti benar-benar tercatat bermain  [4/4]",
+  "LULUS  statistik pemain (main/menang/poin) = hitungan dari riwayat  [tidak cocok=0/98]",
+  "LULUS  statistik di snapshot event = riwayat  [tidak cocok=0]",
+  "LULUS  rotasi: partner dari tiap match tercatat di rotasi  [hilang=0]",
+  "LULUS  ronde/match aktif: tiap lapangan tepat 1 match, tanpa pemain ganda  [match aktif=10/10]",
+  "LULUS  NEXT: tanpa pemain ganda, tidak bentrok dengan yang sedang main  [NEXT=10]",
+  "LULUS  NEXT: tiap lapangan yang main punya NEXT (selama pemain menunggu cukup)  [NEXT=10 untuk 10 lapangan]",
+  "LULUS  ronde: nomor ronde terisi  [ronde=1]"
+ ],
+ "pelanggaran": [],
+ "performa": {
+  "tulis_sukses": 38,
+  "cas_ditolak": 168,
+  "persen_cas_ditolak": 82,
+  "panggilan_lock": 887,
+  "baca": 548,
+  "unduh_mb": 282.2,
+  "aksi_total_ms": {
+   "median": 174576,
+   "p90": 245497,
+   "maks": 245497
+  },
+  "tombol_selesai_diulang": 6,
+  "selesai_gagal_total": 0,
+  "updated_at_sama_dua_kali": 0,
+  "error_sinkron_ke_user": 15,
+  "operasi_gagal_terlihat_user": {
+   "swap": 1,
+   "add_member": 2,
+   "add_event": 1,
+   "toggle": 0,
+   "finish": 0
+  },
+  "snapshot_backup": 2
+ },
+ "lock": {
+  "ttl_file": "20000",
+  "acquire_panggilan": 863,
+  "acquire_ditolak": 839,
+  "tunggu_ms": {
+   "median": 14037,
+   "p90": 15491,
+   "maks": 15624
+  },
+  "lock_tidak_didapat_failopen": 23,
+  "tahan_ms": {
+   "median": 11446,
+   "p90": 92675,
+   "maks": 109023
+  },
+  "lock_direbut_sebelum_selesai": 9,
+  "release_lock_yang_sudah_hilang": 9
+ },
+ "console_error": [
+  "2x [AURA SAVE] Gagal setelah batas percobaan [object Object]"
+ ]
+}

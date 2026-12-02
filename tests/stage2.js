@@ -59,9 +59,10 @@ async function mkDevice(idx){ const pg=new Client({host:'/tmp/pgtest',port:55432
       if(fn==='sm_court_apply'){ const ks=['p_match_id','p_team','p_idx','p_type','p_delta']; if('p_op_id' in args) ks.push('p_op_id'); sql=`select * from sm_court_apply(${ks.map((_,i)=>'$'+(i+1)).join(',')})`; p=ks.map(k=>args[k]); }
       else if(fn==='sm_court_set'){ sql='select * from sm_court_set($1,$2,$3)'; p=[args.p_match_id,args.p_a,args.p_b]; }
       else { const m=M[fn]; sql=m[0]; p=m[1].map(k=>k==='p_players'?JSON.stringify(args[k]):args[k]); }
-      try{ const r=await pg.query(sql,p); await sleep(jit()/2); const row=r.rows[0];
+      try{ const r=await pg.query(sql,p); const row=r.rows[0];
         if(fn==='sm_lock_acquire'){ LK.acq++; const ok=row&&row.r===true; if(!ok) LK.acqFalse++; else { if(LK.cur&&LK.cur!==args.p_holder) LK.steals++; LK.cur=args.p_holder; } }
-        if(fn==='sm_lock_release'){ if(LK.cur===args.p_holder) LK.cur=null; else LK.lostRelease++; } const data=row&&('r' in row)?row.r:row; if(row&&row.updated_at instanceof Date) row.updated_at=row.updated_at.toISOString(); return {data:data===undefined?null:data,error:null}; }
+        if(fn==='sm_lock_release'){ if(LK.cur===args.p_holder) LK.cur=null; else LK.lostRelease++; }
+        await sleep(jit()/2); const data=row&&('r' in row)?row.r:row; if(row&&row.updated_at instanceof Date) row.updated_at=row.updated_at.toISOString(); return {data:data===undefined?null:data,error:null}; }
       catch(e){ await sleep(jit()/2); return {data:null,error:{message:e.message,code:e.code==='42883'?'PGRST202':e.code}}; } } };
   const sb={ console:{log(){},info(){},warn(){},error:(...a)=>dev.errors.push(a.map(x=>String(x&&x.message||x)).join(' ').slice(0,160))},
     setTimeout,clearTimeout,setInterval,clearInterval,Date,Math,JSON,Promise,Object,Array,Map,Set,Number,String,Error,parseInt,parseFloat,isFinite,Boolean,Symbol,RegExp,

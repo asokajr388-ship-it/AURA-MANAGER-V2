@@ -1,0 +1,112 @@
+{
+ "config": {
+  "N": 10,
+  "lock": true,
+  "profile": "lambat",
+  "rounds": 1,
+  "pemain": 90,
+  "row_kb": 525
+ },
+ "wall_s": 561.4,
+ "semua_lulus": true,
+ "diag": {
+  "finishedIds": [
+   "lm0g",
+   "l1sa",
+   "7whd",
+   "emw5",
+   "e1wo",
+   "lk51",
+   "whnm",
+   "mzll",
+   "xswq",
+   "7nyu"
+  ],
+  "aktif": [
+   "rh20@Lapangan 1",
+   "4w6t@Lapangan 2",
+   "agf1@Lapangan 3",
+   "6hiz@Lapangan 4",
+   "nt4o@Lapangan 5",
+   "9hyb@Lapangan 6",
+   "gaas@Lapangan 7",
+   "qmkr@Lapangan 8",
+   "0sg8@Lapangan 9",
+   "h0qu@Lapangan 10"
+  ],
+  "riwayat": [
+   "lm0g",
+   "l1sa",
+   "7whd",
+   "emw5",
+   "e1wo",
+   "lk51",
+   "whnm",
+   "mzll",
+   "xswq",
+   "7nyu"
+  ],
+  "aktifDuplikat": []
+ },
+ "pemeriksaan": [
+  "LULUS  peserta: semua member yang dilaporkan sukses ada di Data Member (tidak hilang/ganda)  [10/10; jumlah id ganda=0]",
+  "LULUS  peserta: semua member yang dilaporkan sukses masuk daftar event (waiting list)  [10/10]",
+  "LULUS  waiting list: perubahan hadir->tidak hadir tiap device tersimpan  [7/7]",
+  "LULUS  riwayat: semua match selesai tercatat tepat 1x  [riwayat=10, selesai=10, ganda=0]",
+  "LULUS  riwayat: kolom matches_history == snapshot event  [10 vs 10]",
+  "LULUS  skor: skor akhir di riwayat = jumlah klik  [tidak cocok=0/10]",
+  "LULUS  ganti pemain (✏️): pemain pengganti benar-benar tercatat bermain  [4/4]",
+  "LULUS  statistik pemain (main/menang/poin) = hitungan dari riwayat  [tidak cocok=0/100]",
+  "LULUS  statistik di snapshot event = riwayat  [tidak cocok=0]",
+  "LULUS  rotasi: partner dari tiap match tercatat di rotasi  [hilang=0]",
+  "LULUS  ronde/match aktif: tiap lapangan tepat 1 match, tanpa pemain ganda  [match aktif=10/10]",
+  "LULUS  NEXT: tanpa pemain ganda, tidak bentrok dengan yang sedang main  [NEXT=10]",
+  "LULUS  NEXT: tiap lapangan yang main punya NEXT (selama pemain menunggu cukup)  [NEXT=10 untuk 10 lapangan]",
+  "LULUS  ronde: nomor ronde terisi  [ronde=1]"
+ ],
+ "pelanggaran": [],
+ "performa": {
+  "tulis_sukses": 43,
+  "cas_ditolak": 155,
+  "persen_cas_ditolak": 78,
+  "panggilan_lock": 568,
+  "baca": 609,
+  "unduh_mb": 313.7,
+  "aksi_total_ms": {
+   "median": 221631,
+   "p90": 434741,
+   "maks": 434741
+  },
+  "tombol_selesai_diulang": 10,
+  "selesai_gagal_total": 0,
+  "updated_at_sama_dua_kali": 0,
+  "error_sinkron_ke_user": 20,
+  "operasi_gagal_terlihat_user": {
+   "swap": 1,
+   "add_member": 0,
+   "add_event": 0,
+   "toggle": 0,
+   "finish": 0
+  },
+  "snapshot_backup": 2
+ },
+ "lock": {
+  "ttl_file": "8000",
+  "acquire_panggilan": 532,
+  "acquire_ditolak": 496,
+  "tunggu_ms": {
+   "median": 528,
+   "p90": 15537,
+   "maks": 15636
+  },
+  "lock_tidak_didapat_failopen": 17,
+  "tahan_ms": {
+   "median": 11739,
+   "p90": 108983,
+   "maks": 122093
+  },
+  "lock_direbut_sebelum_selesai": 15,
+  "release_lock_yang_sudah_hilang": 15
+ },
+ "console_error": []
+}
