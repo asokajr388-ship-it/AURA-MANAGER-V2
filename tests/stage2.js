@@ -7,7 +7,7 @@ const fs=require('fs'), vm=require('vm'), {Client}=require('pg');
 const N=+process.env.N||6, LOCK=process.env.LOCK!=='0', PROFILE=process.env.PROFILE||'wifi', ROUNDS=+process.env.ROUNDS||2;
 const DB=process.env.DB||'st2', FILE=process.env.FILE||'/home/claude/v2-remote/index.html', TARGET=+process.env.TARGET||5;
 const PROF={ wifi:{rtt:40,down:6e6,up:2.5e6}, seluler:{rtt:150,down:1e6,up:2.5e5}, lambat:{rtt:400,down:2.5e5,up:6e4} }[PROFILE];
-const MIX=process.env.MIX!=='0'; const PAR=process.env.PAR==='1', STAG=+(process.env.STAG||150), TRACE=process.env.TRACE==='1'; const TL=[]; const NPLAY=9*N, CL=JSON.stringify({email:'aurasportsclub@aura-manager.app'});
+const MIX=process.env.MIX!=='0'; const RAPID=process.env.RAPID==='1', RAPID_GAP=+(process.env.RAPID_GAP||120); const PAR=process.env.PAR==='1', STAG=+(process.env.STAG||150), TRACE=process.env.TRACE==='1'; const TL=[]; const NPLAY=9*N, CL=JSON.stringify({email:'aurasportsclub@aura-manager.app'});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)); const jit=()=>PROF.rtt*(0.6+Math.random()*0.8);
 const html=fs.readFileSync(FILE,'utf8');
 const src=html.match(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g).map(x=>x.replace(/<\/?script[^>]*>/g,'')).sort((a,b)=>b.length-a.length)[0];
@@ -88,6 +88,7 @@ async function mkDevice(idx){ const pg=new Client({host:'/tmp/pgtest',port:55432
         stateLoaded=true,pendingScoreOps=0,saveInFlight=false,savePending=false,refreshRunning=false,refreshTimer=null,
         lastSyncedRow=null,scoreFlushDelay=250,lastApplyAttempts=1,applyCycleEma=500,lastRoundMixFailReason='',scoreOpQueue=Promise.resolve(),scoreBatch=[],scoreBatchTimer=null,
         roundMixMutationQueue=Promise.resolve(),currentEventMode='match';
+    let _writeQueue=Promise.resolve(),_writeQueued=0,_saveQueuedPromise=null;   // antrean tulis tunggal (Tahap 2A fix)
     ${fcode}
   `,sb);
   dev._mut=[]; sb.__rec=r=>{ dev._mut.push(r); return r; };
@@ -151,7 +152,10 @@ async function main(){
       const ops=[
         (async()=>{ await sleep(jt()); const ok=await d.run(`finishMatch(${JSON.stringify(m.id)},false)`); if(ok===false){ stats.finishFail++; fails.finish++; } else finishedIds.push(m.id); })(),
         (async()=>{ await sleep(jt()); d.run(`players.push({id:${JSON.stringify(newId)},name:'Baru ${r}-${d.idx}',gender:'M',level:2,status:'active',deposit:0,stats:{played:0,wins:0,points:0,out:0,fault:0},careerStats:{played:0,wins:0,points:0,out:0,fault:0,errors:0},ready:false})`);
-           const sv=await d.run('saveData()'); if(sv!==false) added[newId]=true; else fails.add_member++; d.saveRes=(d.saveRes||[]).concat([[newId,sv]]);
+           const p1=d.run('saveData()'); let p2=null; const newId2=newId+'b';
+           if(RAPID){ await sleep(RAPID_GAP); d.run(`players.push({id:${JSON.stringify(newId2)},name:'Baru ${r}-${d.idx}b',gender:'F',level:2,status:'active',deposit:0,stats:{played:0,wins:0,points:0,out:0,fault:0},careerStats:{played:0,wins:0,points:0,out:0,fault:0,errors:0},ready:false})`); p2=d.run('saveData()'); }
+           const sv=await p1; if(sv!==false) added[newId]=true; else fails.add_member++; d.saveRes=(d.saveRes||[]).concat([[newId,sv]]);
+           if(p2){ const sv2=await p2; if(sv2!==false) added[newId2]=true; else fails.add_member++; }
            await sleep(jt()); d.run('addEventParticipant()'); const cb=d.pendingMulti; if(cb){ await cb([newId]); addedEvent[newId]=true; } })(),
         (async()=>{ await sleep(jt()); if(wid){ await d.run(`toggleEventAttendance(${JSON.stringify(wid)})`); toggled[wid]=false; } })() ];
       await Promise.all(ops); d.finishMs.push(Date.now()-t0); });
@@ -200,7 +204,7 @@ async function main(){
   chk('NEXT: tanpa pemain ganda, tidak bentrok dengan yang sedang main', new Set(pvids).size===pvids.length&&!pvids.some(i=>ids.includes(i)), `NEXT=${pv.length}`);
   chk('NEXT: tiap lapangan yang main punya NEXT (selama pemain menunggu cukup)', pv.length>=Math.min(act.length, Math.floor((row.players.filter(p=>p.status==='active'&&attNow[p.id]).length)/4)), `NEXT=${pv.length} untuk ${act.length} lapangan`);
   const rounds=hist.map(m=>m.round); chk('ronde: nomor ronde terisi', rounds.every(x=>Number.isFinite(x)), `ronde=${[...new Set(rounds)].sort().join(',')}`);
-  const diag={finishedIds:finishedIds.map(x=>x.slice(-4)),aktif:act.map(m=>m.id.slice(-4)+'@'+m.courtName),riwayat:hist.map(m=>m.id.slice(-4)),aktifDuplikat:act.filter(m=>hist.some(h=>h.id===m.id)).map(m=>m.id.slice(-4))};
+  const diag={hilang_member:Object.keys(added).filter(id=>!row.players.some(p=>p.id===id)),hilang_dari_event:Object.keys(addedEvent).filter(id=>!((ev.attendance&&ev.attendance[id]===true)||(snap.attendance&&snap.attendance[id]===true))),finishedIds:finishedIds.map(x=>x.slice(-4)),aktif:act.map(m=>m.id.slice(-4)+'@'+m.courtName),riwayat:hist.map(m=>m.id.slice(-4)),aktifDuplikat:act.filter(m=>hist.some(h=>h.id===m.id)).map(m=>m.id.slice(-4))};
   const pct=(a,q)=>{ const s=[...a].sort((x,y)=>x-y); return s.length?s[Math.min(s.length-1,Math.floor(s.length*q))]:0; };
   const fm=devs.flatMap(d=>d.finishMs), hs=(await admin.query('select count(*)::int n from sport_manager_state_history')).rows[0].n;
   const errAgg={}; devs.forEach(d=>d.errors.forEach(e=>{ const k=e.slice(0,90); errAgg[k]=(errAgg[k]||0)+1; }));

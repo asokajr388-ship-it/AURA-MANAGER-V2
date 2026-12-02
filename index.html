@@ -2687,7 +2687,7 @@ async function deletePicRole(roleId){
 
     async function runRefresh() {
         // Jangan menimpa layar selagi masih ada perubahan lokal yang belum selesai terkirim
-        if (pendingScoreOps > 0 || saveInFlight || savePending || refreshRunning) {
+        if (pendingScoreOps > 0 || saveInFlight || savePending || refreshRunning || _writeQueued > 0) {
             refreshTimer = setTimeout(runRefresh, 300);
             return;
         }
@@ -2697,7 +2697,7 @@ async function deletePicRole(roleId){
                 .from('sport_manager_state').select('*').eq('id', STATE_ROW_ID).single();
             if (error || !data) { console.error('Gagal menyegarkan data:', error); return; }
             // Selama menunggu jawaban server, mungkin ada perubahan lokal baru -> jangan timpa
-            if (pendingScoreOps > 0 || saveInFlight || savePending) { requestRefresh(); return; }
+            if (pendingScoreOps > 0 || saveInFlight || savePending || _writeQueued > 0) { requestRefresh(); return; }
             await loadCourtScores();
             applyServerRow(data);
         } finally {
@@ -2967,7 +2967,28 @@ async function deletePicRole(roleId){
         showSyncStatus('error', '🔴 Data belum tersimpan', detail);
     }
 
-    async function saveData() {
+    // ANTREAN TULIS TUNGGAL (perbaikan Tahap 2A).
+    // Sebelumnya saveData() dan safeRoundMixMutation() berjalan di dua antrean terpisah. Akibatnya satu mutasi
+    // (mis. Selesai Match) bisa selesai SETELAH operator menambah member di layar tetapi SEBELUM saveData()-nya
+    // jalan: mutasi mengganti players lokal dengan salinan server (tanpa member baru), lalu saveData() melihat
+    // "tidak ada perubahan" dan melapor tersimpan padahal member sudah hilang. Sekarang keduanya bergiliran di
+    // satu antrean FIFO per device. saveData() yang masih menunggu digabung jadi satu (snapshot diambil saat
+    // giliran tiba, jadi memuat semua perubahan terbaru) supaya tidak menambah panjang waktu lock.
+    let _writeQueue = Promise.resolve();
+    let _writeQueued = 0;          // jumlah tugas tulis (save + mutasi) yang antre/berjalan di device ini
+    let _saveQueuedPromise = null; // saveData() yang sudah antre tetapi belum mulai
+    function _enqueueWrite(fn) {
+        _writeQueued++;
+        const run = _writeQueue.then(fn);
+        _writeQueue = run.then(() => {}, () => {});
+        return run.finally(() => { _writeQueued--; });
+    }
+    function saveData() {
+        if (_saveQueuedPromise) return _saveQueuedPromise;
+        _saveQueuedPromise = _enqueueWrite(() => { _saveQueuedPromise = null; return saveDataInner(); });
+        return _saveQueuedPromise;
+    }
+    async function saveDataInner() {
         snapshotCurrentEvent();
         init();
         markSyncSaving('Menyiapkan perubahan untuk disimpan...', 8);
@@ -2977,7 +2998,7 @@ async function deletePicRole(roleId){
         saveInFlight = false;
         if(savePending) {
             savePending = false;
-            const nextResult = await saveData();
+            const nextResult = await saveDataInner();
             return nextResult;
         }
         if(result) markSyncSuccess();
@@ -2988,7 +3009,7 @@ async function deletePicRole(roleId){
     async function waitForSaveIdle() {
         // Menunggu seluruh antrean save umum selesai. Dipakai sebelum aksi yang
         // bergantung pada state terbaru, misalnya auto-generate ronde berikutnya.
-        while(saveInFlight || savePending) {
+        while(saveInFlight || savePending || _writeQueued > 0) {
             await _sleep(50);
         }
     }
@@ -3062,7 +3083,7 @@ async function deletePicRole(roleId){
                 console.info('[AURA SAVE] UPDATE terverifikasi', { elapsedMs: saveElapsedMs, changedColumns: Object.keys(changedCols).length, updatedAt: savedAt });
                 // Apakah server menambahkan sesuatu yang belum ada di layar HP ini?
                 const serverContributed = Object.keys(mergedCols).some(col => !columnsEqual(mergedCols[col], changedCols[col]));
-                const idleNow = pendingScoreOps === 0 && !savePending;
+                const idleNow = pendingScoreOps === 0 && !savePending && _writeQueued <= 1; // <=1: hanya save ini; bila ada tugas lain antre, jangan ganti state lokal dengan snapshot lama
                 if (serverContributed && idleNow) {
                     // Serap hasil gabungan ke layar HP ini; baseline = hasil gabungan (konsisten dengan layar).
                     const adopted = { ...current, ...mergedCols };
@@ -3701,7 +3722,11 @@ async function deletePicRole(roleId){
             q=(fresh.updated_at==null)?q.is('updated_at',null):q.eq('updated_at',fresh.updated_at);
             const {data:updData,error:updErr}=await q.select('id');
             if(!updErr&&updData?.length){
-                players=cloneJSON(view.players);matchesHistory=cloneJSON(view.matchesHistory);activeMatches=cloneJSON(view.activeMatches);roundMixPreview=cloneJSON(view.roundMixPreview||[]);financeTransactions=cloneJSON(view.financeTransactions);financeSettings=cloneJSON(view.financeSettings);rrTeams=cloneJSON(view.rrTeams);rrMatches=cloneJSON(view.rrMatches);rrSettings=cloneJSON(view.rrSettings);rrPhase=view.rrPhase;rrBracket=cloneJSON(view.rrBracket);eventRegistry=reg;eventRegistry.activeEventId=ev.id;
+                // Member yang ditambah operator di device ini selagi mutasi berjalan (belum ada di baseline maupun di server)
+                // JANGAN terhapus oleh salinan server; saveData() yang menunggu di antrean akan menyimpannya.
+                const _baseIds=new Set(((lastSyncedRow&&lastSyncedRow.players)||[]).map(q=>q.id)), _viewIds=new Set(view.players.map(q=>q.id));
+                const _pend=(players||[]).filter(p=>p&&!_baseIds.has(p.id)&&!_viewIds.has(p.id));
+                players=cloneJSON(view.players).concat(cloneJSON(_pend));matchesHistory=cloneJSON(view.matchesHistory);activeMatches=cloneJSON(view.activeMatches);roundMixPreview=cloneJSON(view.roundMixPreview||[]);financeTransactions=cloneJSON(view.financeTransactions);financeSettings=cloneJSON(view.financeSettings);rrTeams=cloneJSON(view.rrTeams);rrMatches=cloneJSON(view.rrMatches);rrSettings=cloneJSON(view.rrSettings);rrPhase=view.rrPhase;rrBracket=cloneJSON(view.rrBracket);eventRegistry=reg;eventRegistry.activeEventId=ev.id;
                 lastSyncedRow={...fresh,...patch};
                 markSyncSuccess();
                 return true;
@@ -3718,7 +3743,7 @@ async function deletePicRole(roleId){
     // (finish, generate, swap, attendance, dll.) tidak saling menabrak.
     let roundMixMutationQueue = Promise.resolve();
     function safeRoundMixMutation(mutateFn, options = {}) {
-        const run = roundMixMutationQueue.then(() => safeRoundMixMutationCore(mutateFn, options));
+        const run = _enqueueWrite(() => safeRoundMixMutationCore(mutateFn, options));
         roundMixMutationQueue = run.catch(err => {
             console.error('Round Mix mutation error:', err);
             markSyncError('Perubahan Round Mix gagal disimpan.');
