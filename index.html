@@ -3088,7 +3088,10 @@ async function deletePicRole(roleId){
                 if (serverContributed && idleNow) {
                     // Serap hasil gabungan ke layar HP ini; baseline = hasil gabungan (konsisten dengan layar).
                     const adopted = { ...current, ...mergedCols };
-                    lastSyncedRow = { ...adopted, updated_at: savedAt };
+                    // PENTING: baseline HARUS salinan terpisah. applyMergedColumnsToState(adopted) memasang array/objek yang sama ke
+                    // state lokal (players dst.); kalau baseline berbagi objek itu, edit/penambahan berikutnya di layar ikut mengubah
+                    // baseline, sehingga saveData() menganggap "tidak ada perubahan" dan melapor tersimpan padahal tidak terkirim.
+                    lastSyncedRow = cloneJSON({ ...adopted, updated_at: savedAt });
                     applyMergedColumnsToState(adopted);
                     try { init(); } catch (e) { console.error('init setelah merge gagal', e); }
                 } else {
@@ -3723,11 +3726,20 @@ async function deletePicRole(roleId){
             q=(fresh.updated_at==null)?q.is('updated_at',null):q.eq('updated_at',fresh.updated_at);
             const {data:updData,error:updErr}=await q.select('id');
             if(!updErr&&updData?.length){
-                // Member yang ditambah operator di device ini selagi mutasi berjalan (belum ada di baseline maupun di server)
-                // JANGAN terhapus oleh salinan server; saveData() yang menunggu di antrean akan menyimpannya.
-                const _baseIds=new Set(((lastSyncedRow&&lastSyncedRow.players)||[]).map(q=>q.id)), _viewIds=new Set(view.players.map(q=>q.id));
-                const _pend=(players||[]).filter(p=>p&&!_baseIds.has(p.id)&&!_viewIds.has(p.id));
-                players=cloneJSON(view.players).concat(cloneJSON(_pend));matchesHistory=cloneJSON(view.matchesHistory);activeMatches=cloneJSON(view.activeMatches);roundMixPreview=cloneJSON(view.roundMixPreview||[]);financeTransactions=cloneJSON(view.financeTransactions);financeSettings=cloneJSON(view.financeSettings);rrTeams=cloneJSON(view.rrTeams);rrMatches=cloneJSON(view.rrMatches);rrSettings=cloneJSON(view.rrSettings);rrPhase=view.rrPhase;rrBracket=cloneJSON(view.rrBracket);eventRegistry=reg;eventRegistry.activeEventId=ev.id;
+                // Perubahan Data Member yang dibuat operator di device ini selagi mutasi berjalan dan BELUM terkirim
+                // (member baru, EDIT member yang sudah ada, atau hapus member) jangan ditimpa salinan server.
+                // Digabung 3-arah (sama seperti performSaveToSupabase): baseline = sinkron terakhir, lokal = layar HP ini,
+                // server = hasil mutasi. saveData() yang menunggu di antrean akan mengirim perubahan lokal itu.
+                let _mergedPlayers = cloneJSON(view.players);
+                try {
+                    const _m = merge3((lastSyncedRow && lastSyncedRow.players) || [], players || [], view.players);
+                    if (Array.isArray(_m)) _mergedPlayers = cloneJSON(_m);
+                } catch (e) {
+                    console.error('merge Data Member setelah mutasi gagal; memakai cadangan (member baru saja dipertahankan)', e);
+                    const _baseIds = new Set(((lastSyncedRow && lastSyncedRow.players) || []).map(q => q.id)), _viewIds = new Set(view.players.map(q => q.id));
+                    _mergedPlayers = cloneJSON(view.players).concat(cloneJSON((players || []).filter(p => p && !_baseIds.has(p.id) && !_viewIds.has(p.id))));
+                }
+                players=_mergedPlayers;matchesHistory=cloneJSON(view.matchesHistory);activeMatches=cloneJSON(view.activeMatches);roundMixPreview=cloneJSON(view.roundMixPreview||[]);financeTransactions=cloneJSON(view.financeTransactions);financeSettings=cloneJSON(view.financeSettings);rrTeams=cloneJSON(view.rrTeams);rrMatches=cloneJSON(view.rrMatches);rrSettings=cloneJSON(view.rrSettings);rrPhase=view.rrPhase;rrBracket=cloneJSON(view.rrBracket);eventRegistry=reg;eventRegistry.activeEventId=ev.id;
                 lastSyncedRow={...fresh,...patch};
                 markSyncSuccess();
                 return true;
