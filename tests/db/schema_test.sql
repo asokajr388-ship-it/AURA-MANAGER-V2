@@ -1,3 +1,4 @@
+do $$ begin if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if; if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if; end $$;
 -- SKEMA UJI LOKAL (bukan Production). Dibangun dari schema.sql + migrations/001 di repo.
 -- CATATAN KEJUJURAN: fungsi sm_lock_*, sm_court_seed/serve_set/set dan tabel sm_court_score TIDAK ada di repo
 -- (hanya ada di Supabase). Di sini versi MINIMAL yang meniru kontrak yang dipakai klien. Perilaku sm_court_apply

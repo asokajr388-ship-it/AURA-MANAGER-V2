@@ -2070,6 +2070,72 @@ async function deletePicRole(roleId){
 
     function activeEvent() { return eventRegistry.events.find(e => e.id === eventRegistry.activeEventId) || null; }
 
+    // ============================================================================
+    // ARSIP EVENT (PROTOTIPE Tahap 2C) - mengecilkan payload baris state.
+    // Event Round Mix yang sudah SELESAI dipindah ke tabel sm_event_archive (isi penuh). Di baris utama hanya
+    // tersisa stub: metadata + riwayat match RINGKAS (hanya field yang dibaca statistik karier & daftar event),
+    // jadi angka statistik/rumus tidak berubah. Event dimuat penuh lagi saat dibuka (hydrateEvent).
+    // Saklar mati secara default; butuh migrasi 002 (migrations/002_event_archive.sql) - BELUM diterapkan.
+    // ============================================================================
+    const ARCHIVE_ENABLED = false;
+    const ARCHIVE_KEEP_RECENT = 1;   // jumlah event selesai terbaru yang tetap utuh di baris utama
+    function slimHistoryPlayer(p) { return { id: p.id, matchPoints: p.matchPoints, matchOuts: p.matchOuts, matchFaults: p.matchFaults }; }
+    function slimHistoryEntry(m) {
+        // hanya field yang dibaca ensureCareerStatsFromHistory (id/finishedAt untuk dedup, skor, id+poin+out+fault pemain)
+        return { id: m.id, scoreA: m.scoreA, scoreB: m.scoreB, finishedAt: m.finishedAt,
+                 teamA: (m.teamA || []).map(slimHistoryPlayer), teamB: (m.teamB || []).map(slimHistoryPlayer) };
+    }
+    function archiveStubOf(ev) {
+        const s = ev.snapshot || {}, rs = s.rrSettings || {};
+        const stub = { ...ev };
+        delete stub.attendance; delete stub._hydrated;
+        stub.archived = true;
+        stub.snapshot = { matchesHistory: (s.matchesHistory || []).map(slimHistoryEntry), activeMatches: [], rrSettings: { totalCourts: rs.totalCourts, teamSize: rs.teamSize } };
+        return cloneJSON(stub);
+    }
+    function compactRegistryForWrite(reg) {
+        const out = cloneJSON({ ...reg, events: [] });
+        out.events = (reg.events || []).map(ev => ev && ev.archived ? archiveStubOf(ev) : cloneJSON(ev));
+        return out;
+    }
+    // Event yang sedang dibuka penuh (hydrated) di device ini jangan hilang saat registry diganti salinan server.
+    function keepHydrated(newReg, oldReg) {
+        if (!newReg || !oldReg || !Array.isArray(oldReg.events)) return newReg;
+        oldReg.events.forEach(o => {
+            if (!o || !o._hydrated) return;
+            const i = newReg.events.findIndex(e => e.id === o.id);
+            if (i >= 0 && newReg.events[i].archived) newReg.events[i] = o;
+        });
+        return newReg;
+    }
+    async function hydrateEvent(ev) {
+        if (!ev || !ev.archived || ev._hydrated) return true;
+        if (!supabaseClient) return false;
+        const { data, error } = await supabaseClient.from('sm_event_archive').select('data').eq('event_id', ev.id).maybeSingle();
+        if (error || !data || !data.data) { console.error('Gagal memuat arsip event', ev.id, error); return false; }
+        const full = cloneJSON(data.data);
+        Object.keys(ev).forEach(k => delete ev[k]);
+        Object.assign(ev, full, { archived: true, _hydrated: true });
+        return true;
+    }
+    function archiveCandidates() {
+        const finished = (eventRegistry.events || []).filter(e => e && e.mode === 'match' && e.status === 'finished' && !e.archived && e.id !== eventRegistry.activeEventId);
+        finished.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+        return finished.slice(ARCHIVE_KEEP_RECENT);
+    }
+    async function archiveFinishedEvents() {
+        if (!ARCHIVE_ENABLED || !supabaseClient) return 0;
+        const cands = archiveCandidates(); let n = 0;
+        for (const ev of cands) {
+            // Urutan aman: salin penuh ke arsip DULU; baris utama baru dikecilkan setelah salinan terkonfirmasi.
+            const { error } = await supabaseClient.from('sm_event_archive').upsert({ event_id: ev.id, data: cloneJSON(ev) });
+            if (error) { console.error('Arsip event gagal', ev.id, error); continue; }
+            ev.archived = true; n++;      // payload save berikutnya otomatis memakai stub (compactRegistryForWrite)
+        }
+        if (n) await persistStateOnly();
+        return n;
+    }
+
     function openEventModal(mode, eventId = null) {
         const existing = document.getElementById('eventModal');
         if (existing) existing.remove();
@@ -2231,9 +2297,10 @@ async function deletePicRole(roleId){
         }
     }
 
-    function selectEvent(mode, id) {
+    async function selectEvent(mode, id) {
         const ev = eventRegistry.events.find(e => e.id === id && e.mode === mode);
         if (!ev) return;
+        if (ev.archived && !ev._hydrated && !(await hydrateEvent(ev))) { alert('Gagal memuat data pertandingan dari arsip. Periksa koneksi lalu coba lagi.'); return; }
         restoreEvent(ev);
         persistStateOnly();
     }
@@ -2280,11 +2347,13 @@ async function deletePicRole(roleId){
         ev.status = 'finished';
         await persistStateOnly();
         backToEventList();
+        archiveFinishedEvents().catch(e => console.error('archiveFinishedEvents', e));
     }
 
-    function reopenEvent(id) {
+    async function reopenEvent(id) {
         const ev = eventRegistry.events.find(e=>e.id===id);
         if (!ev) return;
+        if (ev.archived) { if (!(await hydrateEvent(ev))) { alert('Gagal memuat data pertandingan dari arsip. Periksa koneksi lalu coba lagi.'); return; } ev.archived = false; delete ev._hydrated; }
         ev.status='ongoing';
         restoreEvent(ev);
         persistStateOnly();
@@ -2315,9 +2384,10 @@ async function deletePicRole(roleId){
         });
     }
 
-    function deleteEvent(id) {
+    async function deleteEvent(id) {
         const ev = eventRegistry.events.find(e=>e.id===id);
         if (!ev) return;
+        const wasArchived = !!ev.archived;
         if (!confirm(`Hapus riwayat "${ev.name}"? Data pertandingan ini akan ikut terhapus.`)) return;
 
         const isActive = eventRegistry.activeEventId === id;
@@ -2339,7 +2409,23 @@ async function deletePicRole(roleId){
         // Rebuild statistik karier dari histori event yang masih ada agar event yang dihapus
         // tidak meninggalkan hitungan main/menang/kalah pada kartu Member.
         ensureCareerStatsFromHistory();
-        persistStateOnly().then(()=>init());
+        // URUTAN AMAN (arsip): baris arsip dihapus PALING AKHIR, hanya setelah penghapusan di baris utama
+        // (a) berhasil tersimpan (UPDATE terverifikasi) DAN (b) terbukti dengan membaca ulang dari server.
+        // Kalau salah satunya gagal, arsip DIPERTAHANKAN: event masih bisa dibuka lagi / dipulihkan.
+        const persisted = await persistStateOnly();
+        if (persisted && (wasArchived || ARCHIVE_ENABLED) && supabaseClient) {
+            try {
+                const { data, error } = await supabaseClient.from('sport_manager_state').select('rr_settings').eq('id', STATE_ROW_ID).single();
+                const stillThere = !error && data && getEventRegistryFromSettings(data.rr_settings || {}).events.some(e => e && e.id === id);
+                if (!error && data && !stillThere) {
+                    const del = await supabaseClient.from('sm_event_archive').delete().eq('event_id', id);
+                    if (del && del.error) console.warn('Hapus baris arsip gagal (aman: hanya sisa baris yatim di arsip):', del.error);
+                } else {
+                    console.warn('Event belum terbukti terhapus di server; baris arsip dipertahankan.', error || '');
+                }
+            } catch (e) { console.warn('Verifikasi hapus event gagal; baris arsip dipertahankan.', e); }
+        }
+        init();
     }
 
     function renderEventManager(mode) {
@@ -2512,7 +2598,7 @@ async function deletePicRole(roleId){
     function currentColumnsSnapshot() {
         snapshotCurrentEvent();
         const settingsToSave = cloneJSON(rrSettings || {});
-        settingsToSave.__eventRegistry = cloneJSON(eventRegistry);
+        settingsToSave.__eventRegistry = ARCHIVE_ENABLED ? compactRegistryForWrite(eventRegistry) : cloneJSON(eventRegistry);
         return {
             players: cloneJSON(players),
             matches_history: cloneJSON(matchesHistory),
@@ -2632,7 +2718,7 @@ async function deletePicRole(roleId){
         rrSettings = cols.rr_settings || { qualifyCount: 4, totalCourts: 2 };
         rrPhase = cols.rr_phase || 'setup';
         rrBracket = cols.rr_bracket || [];
-        eventRegistry = getEventRegistryFromSettings(cols.rr_settings || {});
+        eventRegistry = keepHydrated(getEventRegistryFromSettings(cols.rr_settings || {}), eventRegistry);
         const active = localActiveId ? eventRegistry.events.find(e => e.id === localActiveId) : null;
         if (active) {
             const s = active.snapshot || {};
@@ -2673,7 +2759,7 @@ async function deletePicRole(roleId){
         rrSettings = data.rr_settings || { qualifyCount: 4, totalCourts: 2 };
         rrPhase = data.rr_phase || 'setup';
         rrBracket = data.rr_bracket || [];
-        eventRegistry = getEventRegistryFromSettings(data.rr_settings || {});
+        eventRegistry = keepHydrated(getEventRegistryFromSettings(data.rr_settings || {}), eventRegistry);
         const active = localActiveId ? eventRegistry.events.find(e => e.id === localActiveId) : null;
         if (active) restoreEvent(active);
         else { eventRegistry.activeEventId = null; init(); }
@@ -3692,6 +3778,7 @@ async function deletePicRole(roleId){
             const ev=targetId?reg.events.find(e=>e.id===targetId):null;
             if(!ev){lastRoundMixFailReason='Pertandingan yang sedang dibuka belum ada di server (belum tersimpan, atau sudah dihapus dari device lain). Kembali ke Daftar Pertandingan, buka ulang pertandingannya, lalu coba lagi.';return false;}
             if(ev.mode!=='match'){lastRoundMixFailReason='Pertandingan ini bukan Round Mix.';return false;}
+            if(ev.archived){lastRoundMixFailReason='Pertandingan ini sudah diarsipkan (selesai). Buka kembali pertandingannya dulu.';return false;}
             const s=ev.snapshot||{};
             const view={
                 event:ev,
@@ -3739,7 +3826,7 @@ async function deletePicRole(roleId){
                     const _baseIds = new Set(((lastSyncedRow && lastSyncedRow.players) || []).map(q => q.id)), _viewIds = new Set(view.players.map(q => q.id));
                     _mergedPlayers = cloneJSON(view.players).concat(cloneJSON((players || []).filter(p => p && !_baseIds.has(p.id) && !_viewIds.has(p.id))));
                 }
-                players=_mergedPlayers;matchesHistory=cloneJSON(view.matchesHistory);activeMatches=cloneJSON(view.activeMatches);roundMixPreview=cloneJSON(view.roundMixPreview||[]);financeTransactions=cloneJSON(view.financeTransactions);financeSettings=cloneJSON(view.financeSettings);rrTeams=cloneJSON(view.rrTeams);rrMatches=cloneJSON(view.rrMatches);rrSettings=cloneJSON(view.rrSettings);rrPhase=view.rrPhase;rrBracket=cloneJSON(view.rrBracket);eventRegistry=reg;eventRegistry.activeEventId=ev.id;
+                players=_mergedPlayers;matchesHistory=cloneJSON(view.matchesHistory);activeMatches=cloneJSON(view.activeMatches);roundMixPreview=cloneJSON(view.roundMixPreview||[]);financeTransactions=cloneJSON(view.financeTransactions);financeSettings=cloneJSON(view.financeSettings);rrTeams=cloneJSON(view.rrTeams);rrMatches=cloneJSON(view.rrMatches);rrSettings=cloneJSON(view.rrSettings);rrPhase=view.rrPhase;rrBracket=cloneJSON(view.rrBracket);eventRegistry=keepHydrated(reg,eventRegistry);eventRegistry.activeEventId=ev.id;
                 lastSyncedRow={...fresh,...patch};
                 markSyncSuccess();
                 return true;
