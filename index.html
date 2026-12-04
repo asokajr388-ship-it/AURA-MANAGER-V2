@@ -2118,6 +2118,9 @@ async function deletePicRole(roleId){
         Object.assign(ev, full, { archived: true, _hydrated: true });
         return true;
     }
+    function canonJSON(v) {   // urutan key tidak berpengaruh saat membandingkan isi event
+        return JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.keys(x).sort().reduce((o, kk) => (o[kk] = x[kk], o), {}) : x);
+    }
     function archiveCandidates() {
         const finished = (eventRegistry.events || []).filter(e => e && e.mode === 'match' && e.status === 'finished' && !e.archived && e.id !== eventRegistry.activeEventId);
         finished.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
@@ -2125,12 +2128,25 @@ async function deletePicRole(roleId){
     }
     async function archiveFinishedEvents() {
         if (!ARCHIVE_ENABLED || !supabaseClient) return 0;
-        const cands = archiveCandidates(); let n = 0;
-        for (const ev of cands) {
-            // Urutan aman: salin penuh ke arsip DULU; baris utama baru dikecilkan setelah salinan terkonfirmasi.
-            const { error } = await supabaseClient.from('sm_event_archive').upsert({ event_id: ev.id, data: cloneJSON(ev) });
-            if (error) { console.error('Arsip event gagal', ev.id, error); continue; }
-            ev.archived = true; n++;      // payload save berikutnya otomatis memakai stub (compactRegistryForWrite)
+        let n = 0;
+        // Beberapa putaran: event yang berubah di tengah jalan (save/merge bersamaan) dicoba lagi, bukan dilewati selamanya.
+        for (let pass = 0; pass < 3; pass++) {
+            const cands = archiveCandidates(); if (!cands.length) break;
+            let marked = 0;
+            for (const ev of cands) {
+                // Urutan aman: salin penuh ke arsip DULU; baris utama baru dikecilkan setelah salinan terkonfirmasi.
+                const copy = cloneJSON(ev); delete copy._hydrated;
+                const { error } = await supabaseClient.from('sm_event_archive').upsert({ event_id: ev.id, data: copy });
+                if (error) { console.error('Arsip event gagal', ev.id, error); continue; }
+                // Objek `ev` bisa sudah diganti oleh save/merge selama upsert berjalan -> cari event HIDUP berdasarkan id,
+                // dan tandai stub hanya bila isinya masih persis sama dengan yang diarsipkan.
+                const live = (eventRegistry.events || []).find(e => e && e.id === copy.id);
+                if (!live || live.archived || live.status !== 'finished' || live.id === eventRegistry.activeEventId) continue;
+                const liveCopy = cloneJSON(live); delete liveCopy._hydrated;
+                if (canonJSON(liveCopy) !== canonJSON(copy)) { console.warn('Arsip: event berubah saat diarsipkan, diulang', copy.id); continue; }
+                live.archived = true; marked++;   // payload save berikutnya otomatis memakai stub (compactRegistryForWrite)
+            }
+            n += marked; if (!marked) break;
         }
         if (n) await persistStateOnly();
         return n;
@@ -2613,7 +2629,8 @@ async function deletePicRole(roleId){
         };
     }
 
-    function columnsEqual(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+    // Perbandingan tidak peduli urutan key: kolom jsonb Postgres mengembalikan key dengan urutan berbeda dari yang dikirim.
+    function columnsEqual(a, b) { return canonJSON(a) === canonJSON(b); }
 
     // ============================================================================
     // MERGE 3-ARAH (base = terakhir sinkron, local = salinan HP ini, server = terbaru di server)
@@ -2625,7 +2642,7 @@ async function deletePicRole(roleId){
     // milik kita; bila keduanya mengubah bagian yang sama, digabung sampai level terdalam
     // (objek per kunci, daftar ber-id per id).
     // ============================================================================
-    function _m3eq(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+    function _m3eq(a, b) { return canonJSON(a) === canonJSON(b); }
     function _m3obj(x) { return x !== null && typeof x === 'object' && !Array.isArray(x); }
     function _m3ids(a) { return Array.isArray(a) && a.every(x => _m3obj(x) && x.id !== undefined && x.id !== null); }
 
