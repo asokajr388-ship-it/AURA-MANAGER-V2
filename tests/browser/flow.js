@@ -1,6 +1,6 @@
 // Uji alur browser ASLI untuk arsip event (2C) di atas perbaikan 2A. DB uji lokal; index.html sungguhan di Chromium.
 const { Lab, sleep } = require('./lib'); const fx = require('./fixture'); const fs = require('fs'); const { execSync } = require('child_process');
-const SRC = fs.readFileSync(__dirname + '/../../index.html', 'utf8'); const ON = SRC.replace('const ARCHIVE_ENABLED = false;', 'const ARCHIVE_ENABLED = true;'); const OFF = SRC;
+const SRC = fs.readFileSync(process.env.INDEX || (__dirname + '/../../index.html'), 'utf8'); const ON = SRC.replace('const ARCHIVE_ENABLED = false;', 'const ARCHIVE_ENABLED = true;'); const OFF = SRC;
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null; const DBN = process.env.DB || 'br2';
 const res = []; const chk = (g, n, ok, d) => { res.push({ g, n, ok }); console.log((ok ? 'LULUS ' : 'GAGAL ') + '[' + g + '] ' + n + (d ? '  [' + String(d).slice(0, 220) + ']' : '')); };
 const canon = v => Array.isArray(v) ? v.map(canon) : (v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).filter(k => v[k] !== undefined && k !== '_hydrated').sort().map(k => [k, canon(v[k])])) : v);
@@ -132,5 +132,12 @@ const run = (g) => !ONLY || ONLY.includes(g);
     chk('d5/verifikasi-gagal', 'verifikasi hapus terputus: baris arsip DIPERTAHANKAN (tidak dihapus tanpa bukti)', 'evt-1' in r.a);
     chk('d5/verifikasi-gagal', 'event sudah terhapus di baris utama; event lain utuh', !r.o['evt-1'] || r.row.rr_settings.__eventRegistry.events.every(e => e.id !== 'evt-1'));
     chk('d5/verifikasi-gagal', 'data event lain utuh', await allIntact(lab, o, ['evt-0', 'evt-2', 'evt-3'])); await lab.stop(); }
+  if(run('d6')) { // hydrate lambat + registry diganti salinan baru (refresh device lain) selama unduhan berjalan
+    const lab = await mk(ON); const A = await lab.newDevice(); const o = await pre(lab, A); await A.evaluate(() => finishCurrentEvent()); await settle(lab, A, 900);
+    const r = await A.evaluate(async () => { const old = eventRegistry.events.find(e => e.id === 'evt-1'); const pr = selectEvent('match', 'evt-1');
+      eventRegistry = JSON.parse(JSON.stringify(eventRegistry));   // meniru refresh: objek event diganti semuanya
+      await pr; const live = eventRegistry.events.find(e => e.id === 'evt-1'); const act = activeEvent();
+      return { liveHyd: !!live._hydrated, liveFull: !!live.attendance && live.snapshot.matchesHistory.length === 12, active: eventRegistry.activeEventId, sameObj: act === live, oldDetached: old !== live }; });
+    chk('d6', 'registry diganti saat unduhan arsip berjalan: event hidup tetap terisi penuh & menjadi event aktif (bukan stub)', r.liveHyd && r.liveFull && r.active === 'evt-1' && r.sameObj && r.oldDetached, JSON.stringify(r)); await lab.stop(); }
   const bad = res.filter(x => !x.ok); console.log(`\nTOTAL ${res.length - bad.length}/${res.length} lulus`); process.exit(bad.length ? 1 : 0);
 })().catch(e => { console.error('HARNESS ERROR', e); process.exit(2); });

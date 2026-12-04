@@ -2108,15 +2108,24 @@ async function deletePicRole(roleId){
         });
         return newReg;
     }
+    // Mengembalikan objek event HIDUP (yang ada di eventRegistry saat ini) yang sudah penuh, atau null bila gagal.
+    // Selama menunggu jaringan (bisa beberapa detik di seluler), refresh/save dari device lain dapat mengganti seluruh
+    // eventRegistry dengan objek baru; karena itu hasil unduhan dipasang ke event hidup berdasarkan id, bukan ke objek lama.
     async function hydrateEvent(ev) {
-        if (!ev || !ev.archived || ev._hydrated) return true;
-        if (!supabaseClient) return false;
+        if (!ev) return null;
+        const find = () => (eventRegistry.events || []).find(e => e && e.id === ev.id) || null;
+        let live = find();
+        if (live && (!live.archived || live._hydrated)) return live;
+        if (!supabaseClient) return null;
         const { data, error } = await supabaseClient.from('sm_event_archive').select('data').eq('event_id', ev.id).maybeSingle();
-        if (error || !data || !data.data) { console.error('Gagal memuat arsip event', ev.id, error); return false; }
+        if (error || !data || !data.data) { console.error('Gagal memuat arsip event', ev.id, error); return null; }
+        live = find();
+        if (!live) return null;                       // event dihapus selama menunggu
+        if (!live.archived || live._hydrated) return live;
         const full = cloneJSON(data.data);
-        Object.keys(ev).forEach(k => delete ev[k]);
-        Object.assign(ev, full, { archived: true, _hydrated: true });
-        return true;
+        Object.keys(live).forEach(k => delete live[k]);
+        Object.assign(live, full, { archived: true, _hydrated: true });
+        return live;
     }
     function canonJSON(v) {   // urutan key tidak berpengaruh saat membandingkan isi event
         return JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.keys(x).sort().reduce((o, kk) => (o[kk] = x[kk], o), {}) : x);
@@ -2314,9 +2323,9 @@ async function deletePicRole(roleId){
     }
 
     async function selectEvent(mode, id) {
-        const ev = eventRegistry.events.find(e => e.id === id && e.mode === mode);
+        let ev = eventRegistry.events.find(e => e.id === id && e.mode === mode);
         if (!ev) return;
-        if (ev.archived && !ev._hydrated && !(await hydrateEvent(ev))) { alert('Gagal memuat data pertandingan dari arsip. Periksa koneksi lalu coba lagi.'); return; }
+        if (ev.archived && !ev._hydrated) { ev = await hydrateEvent(ev); if (!ev) { alert('Gagal memuat data pertandingan dari arsip. Periksa koneksi lalu coba lagi.'); return; } }
         restoreEvent(ev);
         persistStateOnly();
     }
@@ -2367,9 +2376,9 @@ async function deletePicRole(roleId){
     }
 
     async function reopenEvent(id) {
-        const ev = eventRegistry.events.find(e=>e.id===id);
+        let ev = eventRegistry.events.find(e=>e.id===id);
         if (!ev) return;
-        if (ev.archived) { if (!(await hydrateEvent(ev))) { alert('Gagal memuat data pertandingan dari arsip. Periksa koneksi lalu coba lagi.'); return; } ev.archived = false; delete ev._hydrated; }
+        if (ev.archived) { ev = await hydrateEvent(ev); if (!ev) { alert('Gagal memuat data pertandingan dari arsip. Periksa koneksi lalu coba lagi.'); return; } ev.archived = false; delete ev._hydrated; }
         ev.status='ongoing';
         restoreEvent(ev);
         persistStateOnly();
