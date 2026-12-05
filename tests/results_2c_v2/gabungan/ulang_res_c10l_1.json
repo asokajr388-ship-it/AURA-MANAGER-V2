@@ -1,0 +1,156 @@
+{
+ "config": {
+  "N": 10,
+  "lock": true,
+  "profile": "lambat",
+  "rounds": 2,
+  "pemain": 90,
+  "row_kb": 488
+ },
+ "wall_s": 366.1,
+ "semua_lulus": false,
+ "diag": {
+  "diagNext": {
+   "dupNEXT": [],
+   "NEXTvsAktif": [],
+   "NEXTmatch": [
+    "3sml:p48/p63/p72/p43",
+    "rs2f:p16/p74/p51/p31",
+    "lksz:p4/p10/p12/n1_9",
+    "ipd7:p7/p23/n1_0/p3",
+    "3qim:n1_7/p65/n1_1/p57",
+    "tclj:p22/p30/p1/p61",
+    "3r87:p9/p11/p58/p73",
+    "boc4:n1_5/p38/n1_6/p42",
+    "7p2y:p6/p15/p47/p45",
+    "h3pz:p29/p19/p53/p27"
+   ]
+  },
+  "hilang_member": [],
+  "hilang_dari_event": [],
+  "finishedIds": [
+   "6n45",
+   "m0wq",
+   "nhcc",
+   "r3kk",
+   "ohc0",
+   "dkz3",
+   "vt9q",
+   "zjup",
+   "n2z2"
+  ],
+  "aktif": [
+   "f6p7@Lapangan 1",
+   "4yfw@Lapangan 2",
+   "1yqe@Lapangan 3",
+   "68pe@Lapangan 4",
+   "x27i@Lapangan 5",
+   "5bm8@Lapangan 6",
+   "xjke@Lapangan 7",
+   "z88l@Lapangan 8",
+   "su8u@Lapangan 9",
+   "c1xb@Lapangan 10"
+  ],
+  "riwayat": [
+   "6n45",
+   "m0wq",
+   "nhcc",
+   "r3kk",
+   "ohc0",
+   "dkz3",
+   "vt9q",
+   "zjup",
+   "n2z2"
+  ],
+  "aktifDuplikat": []
+ },
+ "pemeriksaan": [
+  "LULUS  antrean tulis: semua device kosong di akhir (tanpa deadlock/tugas menggantung)  [sisa antrean per device=[0,0,0,0,0,0,0,0,0,0]]",
+  "LULUS  EDIT member yang sudah ada: perubahan terakhir tiap device tersimpan (tidak tertimpa mutasi)  [10/10; gagal terlihat=5]",
+  "LULUS  peserta: semua member yang dilaporkan sukses ada di Data Member (tidak hilang/ganda)  [4/4; jumlah id ganda=0]",
+  "LULUS  peserta: semua member yang dilaporkan sukses masuk daftar event (waiting list)  [0/0]",
+  "LULUS  waiting list: perubahan hadir->tidak hadir tiap device tersimpan  [0/0]",
+  "LULUS  riwayat: semua match selesai tercatat tepat 1x  [riwayat=9, selesai=9, ganda=0]",
+  "LULUS  riwayat: kolom matches_history == snapshot event  [9 vs 9]",
+  "LULUS  skor: skor akhir di riwayat = jumlah klik  [tidak cocok=0/9]",
+  "LULUS  ganti pemain (✏️): pemain pengganti benar-benar tercatat bermain  [4/4]",
+  "LULUS  statistik pemain (main/menang/poin) = hitungan dari riwayat  [tidak cocok=0/100]",
+  "LULUS  statistik di snapshot event = riwayat  [tidak cocok=0]",
+  "LULUS  rotasi: partner dari tiap match tercatat di rotasi  [hilang=0]",
+  "LULUS  ARSIP: tiap event lama utuh (di baris utama) ATAU stub dengan arsip IDENTIK dengan aslinya  [stub=2/2 arsip=2]",
+  "LULUS  ARSIP: event ev1 (yang sedang dimainkan) TIDAK pernah menjadi stub  []",
+  "LULUS  ARSIP: stub di baris utama ramping (tanpa attendance, riwayat 150 match tetap ada)  [stub=2]",
+  "LULUS  ARSIP: statistik karier pemain = awal + jumlah match event berjalan (event lama yang diarsipkan tidak mengubah/mengganda)  [pemain dicek=90]",
+  "LULUS  ARSIP: event yang sedang dibuka di device viewer TIDAK berubah menjadi stub di layar (selama & sesudah save/refresh device lain)  [hydrate=1 cek_penuh=215 stub_saat_dibuka=0]",
+  "LULUS  ARSIP: viewer akhir: event terbuka lengkap (150 match + kehadiran)  [{\"arch\":true,\"hyd\":true,\"n\":150,\"att\":true}]",
+  "LULUS  ARSIP: device BARU membuka tiap event lama (hydrate) -> isi identik dengan aslinya  []",
+  "LULUS  ARSIP: tidak ada error pengarsipan/viewer  [[]]",
+  "LULUS  ronde/match aktif: tiap lapangan tepat 1 match, tanpa pemain ganda  [match aktif=10/10]",
+  "LULUS  NEXT: tanpa pemain ganda, tidak bentrok dengan yang sedang main  [NEXT=10]",
+  "LULUS  NEXT: tiap lapangan yang main punya NEXT (selama pemain menunggu cukup)  [NEXT=10 untuk 10 lapangan]",
+  "LULUS  ronde: nomor ronde terisi  [ronde=1]"
+ ],
+ "pelanggaran": [
+  "ronde 2: ada lapangan tanpa match baru (NEXT/ronde hilang?)"
+ ],
+ "performa": {
+  "tulis_sukses": 46,
+  "cas_ditolak": 138,
+  "persen_cas_ditolak": 75,
+  "panggilan_lock": 933,
+  "baca": 614,
+  "unduh_mb": 110.1,
+  "aksi_total_ms": {
+   "median": 121508,
+   "p90": 171371,
+   "maks": 171371
+  },
+  "tombol_selesai_diulang": 0,
+  "selesai_gagal_total": 1,
+  "updated_at_sama_dua_kali": 0,
+  "error_sinkron_ke_user": 13,
+  "operasi_gagal_terlihat_user": {
+   "swap": 0,
+   "add_member": 6,
+   "add_event": 0,
+   "toggle": 0,
+   "finish": 1,
+   "edit": 5
+  },
+  "snapshot_backup": 1
+ },
+ "lock": {
+  "ttl_file": "8000",
+  "acquire_panggilan": 896,
+  "acquire_ditolak": 859,
+  "tunggu_ms": {
+   "median": 0,
+   "p90": 0,
+   "maks": 0
+  },
+  "lock_tidak_didapat_failopen": 0,
+  "tahan_ms": {
+   "median": 0,
+   "p90": 0,
+   "maks": 0
+  },
+  "lock_direbut_sebelum_selesai": 7,
+  "release_lock_yang_sudah_hilang": 7
+ },
+ "arsip": {
+  "upsert": 4,
+  "upsert_mb": 0.83,
+  "hydrate": 3,
+  "hydrate_mb": 0.62,
+  "putaran_arsip": 102,
+  "viewer": {
+   "hydrated": 1,
+   "stubWhileOpen": 0,
+   "checks": 215,
+   "err": []
+  }
+ },
+ "console_error": [
+  "11x [AURA SAVE] Gagal setelah batas percobaan [object Object]"
+ ]
+}

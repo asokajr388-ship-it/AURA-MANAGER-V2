@@ -1,0 +1,174 @@
+{
+ "config": {
+  "N": 10,
+  "lock": true,
+  "profile": "wifi",
+  "rounds": 2,
+  "pemain": 90,
+  "row_kb": 489
+ },
+ "wall_s": 56.5,
+ "semua_lulus": true,
+ "diag": {
+  "diagNext": {
+   "dupNEXT": [],
+   "NEXTvsAktif": [],
+   "NEXTmatch": [
+    "u6y5:p64/n2_4/p38/p60",
+    "74p2:p42/p75/p71/n1_4",
+    "r6uv:p52/n2_8/p16/n2_7",
+    "epv5:p78/n2_5/p37/p51",
+    "25z8:n2_1/p36/p20/p50",
+    "shnz:p6/n1_3/p57/p31",
+    "8v1p:n2_9/p24/p35/p47",
+    "abtz:n2_6/p68/p74/p28",
+    "rvp2:n2_0/p21/p34/p73",
+    "lc4u:p26/p61/n1_6/p65"
+   ]
+  },
+  "hilang_member": [],
+  "hilang_dari_event": [],
+  "finishedIds": [
+   "u40m",
+   "rrhc",
+   "7xkv",
+   "jma2",
+   "odfc",
+   "ej62",
+   "czsa",
+   "ei41",
+   "6m6z",
+   "b7hg",
+   "9x9i",
+   "d0xf",
+   "6aoq",
+   "1pmn",
+   "613k",
+   "uzkv",
+   "nmif",
+   "nds1",
+   "b3k1",
+   "gqge"
+  ],
+  "aktif": [
+   "ay3p@Lapangan 1",
+   "qpyy@Lapangan 2",
+   "lq6x@Lapangan 3",
+   "mnpt@Lapangan 4",
+   "dv72@Lapangan 5",
+   "qrhd@Lapangan 6",
+   "3wf9@Lapangan 7",
+   "7rs7@Lapangan 8",
+   "5bvk@Lapangan 9",
+   "83m1@Lapangan 10"
+  ],
+  "riwayat": [
+   "u40m",
+   "rrhc",
+   "7xkv",
+   "jma2",
+   "odfc",
+   "ej62",
+   "czsa",
+   "ei41",
+   "6m6z",
+   "b7hg",
+   "9x9i",
+   "d0xf",
+   "6aoq",
+   "1pmn",
+   "613k",
+   "uzkv",
+   "nmif",
+   "nds1",
+   "b3k1",
+   "gqge"
+  ],
+  "aktifDuplikat": []
+ },
+ "pemeriksaan": [
+  "LULUS  antrean tulis: semua device kosong di akhir (tanpa deadlock/tugas menggantung)  [sisa antrean per device=[0,0,0,0,0,0,0,0,0,0]]",
+  "LULUS  EDIT member yang sudah ada: perubahan terakhir tiap device tersimpan (tidak tertimpa mutasi)  [10/10; gagal terlihat=0]",
+  "LULUS  peserta: semua member yang dilaporkan sukses ada di Data Member (tidak hilang/ganda)  [20/20; jumlah id ganda=0]",
+  "LULUS  peserta: semua member yang dilaporkan sukses masuk daftar event (waiting list)  [20/20]",
+  "LULUS  waiting list: perubahan hadir->tidak hadir tiap device tersimpan  [7/7]",
+  "LULUS  riwayat: semua match selesai tercatat tepat 1x  [riwayat=20, selesai=20, ganda=0]",
+  "LULUS  riwayat: kolom matches_history == snapshot event  [20 vs 20]",
+  "LULUS  skor: skor akhir di riwayat = jumlah klik  [tidak cocok=0/20]",
+  "LULUS  ganti pemain (✏️): pemain pengganti benar-benar tercatat bermain  [5/5]",
+  "LULUS  statistik pemain (main/menang/poin) = hitungan dari riwayat  [tidak cocok=0/110]",
+  "LULUS  statistik di snapshot event = riwayat  [tidak cocok=0]",
+  "LULUS  rotasi: partner dari tiap match tercatat di rotasi  [hilang=0]",
+  "LULUS  ARSIP: tiap event lama utuh (di baris utama) ATAU stub dengan arsip IDENTIK dengan aslinya  [stub=2/2 arsip=2]",
+  "LULUS  ARSIP: event ev1 (yang sedang dimainkan) TIDAK pernah menjadi stub  []",
+  "LULUS  ARSIP: stub di baris utama ramping (tanpa attendance, riwayat 150 match tetap ada)  [stub=2]",
+  "LULUS  ARSIP: statistik karier pemain = awal + jumlah match event berjalan (event lama yang diarsipkan tidak mengubah/mengganda)  [pemain dicek=90]",
+  "LULUS  ARSIP: event yang sedang dibuka di device viewer TIDAK berubah menjadi stub di layar (selama & sesudah save/refresh device lain)  [hydrate=1 cek_penuh=28 stub_saat_dibuka=0]",
+  "LULUS  ARSIP: viewer akhir: event terbuka lengkap (150 match + kehadiran)  [{\"arch\":true,\"hyd\":true,\"n\":150,\"att\":true}]",
+  "LULUS  ARSIP: device BARU membuka tiap event lama (hydrate) -> isi identik dengan aslinya  []",
+  "LULUS  ARSIP: tidak ada error pengarsipan/viewer  [[]]",
+  "LULUS  ronde/match aktif: tiap lapangan tepat 1 match, tanpa pemain ganda  [match aktif=10/10]",
+  "LULUS  NEXT: tanpa pemain ganda, tidak bentrok dengan yang sedang main  [NEXT=10]",
+  "LULUS  NEXT: tiap lapangan yang main punya NEXT (selama pemain menunggu cukup)  [NEXT=10 untuk 10 lapangan]",
+  "LULUS  ronde: nomor ronde terisi  [ronde=1,2]"
+ ],
+ "pelanggaran": [],
+ "performa": {
+  "tulis_sukses": 111,
+  "cas_ditolak": 1,
+  "persen_cas_ditolak": 1,
+  "panggilan_lock": 1090,
+  "baca": 231,
+  "unduh_mb": 56.3,
+  "aksi_total_ms": {
+   "median": 13977,
+   "p90": 19325,
+   "maks": 20070
+  },
+  "tombol_selesai_diulang": 0,
+  "selesai_gagal_total": 0,
+  "updated_at_sama_dua_kali": 0,
+  "error_sinkron_ke_user": 0,
+  "operasi_gagal_terlihat_user": {
+   "swap": 0,
+   "add_member": 0,
+   "add_event": 0,
+   "toggle": 0,
+   "finish": 0,
+   "edit": 0
+  },
+  "snapshot_backup": 1
+ },
+ "lock": {
+  "ttl_file": "8000",
+  "acquire_panggilan": 980,
+  "acquire_ditolak": 870,
+  "tunggu_ms": {
+   "median": 0,
+   "p90": 0,
+   "maks": 0
+  },
+  "lock_tidak_didapat_failopen": 0,
+  "tahan_ms": {
+   "median": 0,
+   "p90": 0,
+   "maks": 0
+  },
+  "lock_direbut_sebelum_selesai": 0,
+  "release_lock_yang_sudah_hilang": 0
+ },
+ "arsip": {
+  "upsert": 4,
+  "upsert_mb": 0.83,
+  "hydrate": 3,
+  "hydrate_mb": 0.62,
+  "putaran_arsip": 12,
+  "viewer": {
+   "hydrated": 1,
+   "stubWhileOpen": 0,
+   "checks": 28,
+   "err": []
+  }
+ },
+ "console_error": []
+}

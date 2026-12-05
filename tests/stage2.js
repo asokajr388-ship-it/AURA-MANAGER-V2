@@ -226,7 +226,7 @@ async function main(){
   chk('riwayat: kolom matches_history == snapshot event', row.matches_history.length===hist.length, `${row.matches_history.length} vs ${hist.length}`);
   let scoreBad=0; for(const h of hist){ const e=clicks[h.id]; if(e&&(h.scoreA!==e.a||h.scoreB!==e.b)) scoreBad++; }
   chk('skor: skor akhir di riwayat = jumlah klik', scoreBad===0, `tidak cocok=${scoreBad}/${hist.length}`);
-  const sw=Object.entries(swapped); const swOk=sw.filter(([mid,pid])=>{ const h=hist.find(x=>x.id===mid); return h&&[...h.teamA,...h.teamB].some(p=>p.id===pid); }).length;
+  const sw=Object.entries(swapped).filter(([mid])=>finishedIds.includes(mid)); /* hanya match yang selesainya dilaporkan SUKSES; match yang gagal-selesai sudah terlihat user */ const swOk=sw.filter(([mid,pid])=>{ const h=hist.find(x=>x.id===mid); return h&&[...h.teamA,...h.teamB].some(p=>p.id===pid); }).length;
   chk('ganti pemain (✏️): pemain pengganti benar-benar tercatat bermain', swOk===sw.length, `${swOk}/${sw.length}`);
   const rec={}; hist.forEach(m=>{ const w=m.scoreA>m.scoreB?'A':m.scoreB>m.scoreA?'B':null; [['A',m.teamA],['B',m.teamB]].forEach(([t,l])=>l.forEach(p=>{ const s=rec[p.id]=rec[p.id]||{played:0,wins:0,points:0}; s.played++; if(w===t)s.wins++; s.points+=p.matchPoints||0; })); });
   const bad=row.players.filter(p=>{ const r=rec[p.id]||{played:0,wins:0,points:0}; return p.stats.played!==r.played||p.stats.wins!==r.wins||p.stats.points!==r.points; }).length;
