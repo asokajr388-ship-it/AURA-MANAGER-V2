@@ -2135,8 +2135,14 @@ async function deletePicRole(roleId){
         finished.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
         return finished.slice(ARCHIVE_KEEP_RECENT);
     }
-    async function archiveFinishedEvents() {
-        if (!ARCHIVE_ENABLED || !supabaseClient) return 0;
+    let _archiveRun = null;
+    // Satu pengarsipan pada satu waktu per device: di jaringan lambat pemanggilan bisa bertumpuk dan saling menandai event.
+    function archiveFinishedEvents() {
+        if (!ARCHIVE_ENABLED || !supabaseClient) return Promise.resolve(0);
+        if (!_archiveRun) _archiveRun = archiveFinishedEventsCore().finally(() => { _archiveRun = null; });
+        return _archiveRun;
+    }
+    async function archiveFinishedEventsCore() {
         let n = 0;
         // Beberapa putaran: event yang berubah di tengah jalan (save/merge bersamaan) dicoba lagi, bukan dilewati selamanya.
         for (let pass = 0; pass < 3; pass++) {
@@ -2144,14 +2150,16 @@ async function deletePicRole(roleId){
             let marked = 0;
             for (const ev of cands) {
                 // Urutan aman: salin penuh ke arsip DULU; baris utama baru dikecilkan setelah salinan terkonfirmasi.
-                const copy = cloneJSON(ev); delete copy._hydrated;
+                const pre = (eventRegistry.events || []).find(e => e && e.id === ev.id);
+                if (!pre || pre.archived) continue;       // sudah diarsipkan/diganti sejak daftar kandidat dibuat: jangan upsert ulang (bisa menimpa arsip penuh)
+                const copy = cloneJSON(pre); delete copy._hydrated; delete copy.archived;
                 const { error } = await supabaseClient.from('sm_event_archive').upsert({ event_id: ev.id, data: copy });
                 if (error) { console.error('Arsip event gagal', ev.id, error); continue; }
                 // Objek `ev` bisa sudah diganti oleh save/merge selama upsert berjalan -> cari event HIDUP berdasarkan id,
                 // dan tandai stub hanya bila isinya masih persis sama dengan yang diarsipkan.
                 const live = (eventRegistry.events || []).find(e => e && e.id === copy.id);
                 if (!live || live.archived || live.status !== 'finished' || live.id === eventRegistry.activeEventId) continue;
-                const liveCopy = cloneJSON(live); delete liveCopy._hydrated;
+                const liveCopy = cloneJSON(live); delete liveCopy._hydrated; delete liveCopy.archived;
                 if (canonJSON(liveCopy) !== canonJSON(copy)) { console.warn('Arsip: event berubah saat diarsipkan, diulang', copy.id); continue; }
                 live.archived = true; marked++;   // payload save berikutnya otomatis memakai stub (compactRegistryForWrite)
             }
