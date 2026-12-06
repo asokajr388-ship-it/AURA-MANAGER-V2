@@ -5,7 +5,7 @@ const ROOT = path.resolve(__dirname, '..'); const DB = process.env.DB || 'rb002'
 const sh = c => execSync(c, { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
 const results = []; const chk = (n, ok, d) => { results.push({ n, ok, d }); console.log((ok ? 'LULUS ' : 'GAGAL ') + n + (d ? '  [' + d + ']' : '')); };
 const cl = async () => { const c = new Client({ host: '/tmp/pgtest', port: 55432, user: 'postgres', database: DB }); await c.connect(); return c; };
-const slim = e => ({ ...e, archived: true, attendance: undefined, snapshot: { matchesHistory: e.snapshot.matchesHistory.map(m => ({ id: m.id, scoreA: m.scoreA, scoreB: m.scoreB })), activeMatches: [], rrSettings: { totalCourts: 2, teamSize: 2 } } });
+const slim = e => ({ ...e, archived: true, attendance: undefined, snapshot: { matchesHistory: e.snapshot.matchesHistory.map(m => ({ id: m.id, scoreA: m.scoreA, scoreB: m.scoreB, teamA: m.teamA.map(x => ({ id: x.id })), teamB: m.teamB.map(x => ({ id: x.id })) })), activeMatches: [], rrSettings: { totalCourts: 2, teamSize: 2 } } });
 const mkEv = (id, n) => ({ id, name: id, mode: 'match', status: 'finished', attendance: { p1: true, p2: false }, updatedAt: '2026-01-01', snapshot: { playerStats: { p1: { played: n } }, rotation: {}, matchesHistory: Array.from({ length: n }, (_, k) => ({ id: id + 'm' + k, scoreA: 21, scoreB: k, teamA: [{ id: 'p1', name: 'A' }], teamB: [{ id: 'p2', name: 'B' }] })), activeMatches: [], rrSettings: { totalCourts: 2, teamSize: 2 } } });
 async function fresh(withMissing = false, shortArchive = false) {
   sh(`/tmp/startpg.sh >/dev/null 2>&1; /tmp/mkdb.sh ${DB} >/dev/null 2>&1; psql -q -h /tmp/pgtest -p 55432 -U postgres -d ${DB} -v ON_ERROR_STOP=1 -f ${ROOT}/tests/db/supabase_roles.sql -f ${ROOT}/migrations/002_event_archive.sql`);
@@ -52,6 +52,18 @@ const runRb = async c => { try { await c.query(fs.readFileSync(ROOT + '/migratio
     const upd = await a.query(`update sport_manager_state set rr_settings='{"stub_lama":true}'::jsonb where id=1 and updated_at=$1::timestamptz returning id`, [old]);
     chk('T5 save HP lama (CAS pada updated_at lama) ditolak setelah rollback: 0 baris', upd.rowCount === 0, 'rowCount=' + upd.rowCount);
     const r2 = await row(a); chk('T5 hasil rollback tidak tertimpa', !r2.rr_settings.stub_lama && r2.rr_settings.__eventRegistry.events.length === 4); await a.end(); }
+  // T7-T11 arsip RUSAK dengan panjang riwayat SAMA (lolos pemeriksaan lama): rollback harus berhenti, tabel & baris utama tidak berubah
+  const corrupt = async (name, sqlFix, re) => { const { a } = await fresh(); await a.query(sqlFix); const b = await row(a); const q = (await a.query(fs.readFileSync(ROOT + '/migrations/002_rollback_precheck.sql', 'utf8'))).rows[0];
+    const err = await runRb(a); const r = await row(a);
+    chk(name + ': rollback BERHENTI', !!err && re.test(err), err || 'tidak error!');
+    chk(name + ': tabel arsip TIDAK dihapus, baris utama tidak berubah', r.t === 1 && JSON.stringify(r.rr_settings) === JSON.stringify(b.rr_settings) && r.u === b.u);
+    return { a, q }; };
+  { const { a, q } = await corrupt('T7 arsip berupa STUB (bukan salinan penuh)', `update sm_event_archive set data = jsonb_set(data - 'attendance', '{archived}', 'true') where event_id='e2'`, /bukan salinan PENUH/); await a.end(); }
+  { const { a } = await corrupt('T8 skor satu match berbeda (panjang sama)', `update sm_event_archive set data = jsonb_set(data, '{snapshot,matchesHistory,2,scoreA}', '99') where event_id='e2'`, /TIDAK identik dengan stub/); await a.end(); }
+  { const { a } = await corrupt('T9 id pemain tim berbeda (panjang sama)', `update sm_event_archive set data = jsonb_set(data, '{snapshot,matchesHistory,0,teamA,0,id}', '"zzz"') where event_id='e1'`, /TIDAK identik dengan stub/); await a.end(); }
+  { const { a } = await corrupt('T10 nama event arsip beda dengan stub', `update sm_event_archive set data = jsonb_set(data, '{name}', '"event lain"') where event_id='e2'`, /identitas arsip/); await a.end(); }
+  { const { a, q } = await corrupt('T11 arsip tanpa data kehadiran', `update sm_event_archive set data = data - 'attendance' where event_id='e1'`, /bukan salinan PENUH/);
+    chk('T11 pra-pemeriksaan read-only melaporkan arsip bermasalah >= 1', Number(q.arsip_bukan_salinan_penuh_atau_beda_bermasalah) >= 1, JSON.stringify(q)); await a.end(); }
   // T6 pra-pemeriksaan read-only
   { const { a } = await fresh(true); const q = (await a.query(fs.readFileSync(ROOT + '/migrations/002_rollback_precheck.sql', 'utf8'))).rows[0];
     chk('T6 pra-pemeriksaan melaporkan stub tanpa arsip = 1', Number(q.stub_tanpa_arsip_bermasalah) === 1 && Number(q.stub_di_baris_utama) === 2, JSON.stringify(q)); await a.end(); }
