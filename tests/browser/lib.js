@@ -25,7 +25,7 @@ class Lab {
     this.browser = await chromium.launch();
   }
   log(dev, d) { this.oplog.push({ t: Date.now() - this.t0, dev, d }); }
-  addFault(f) { this.faults.push({ remaining: 1, mode: 'request-lost', ...f }); return f; }
+  addFault(f) { const o = { remaining: 1, mode: 'request-lost', ...f }; this.faults.push(o); return o; }
   clearFaults() { this.faults = []; }
   fault(dev, desc) { for (const f of this.faults) if (f.remaining > 0 && (f.dev === undefined || f.dev === dev) && f.match(desc)) { f.remaining--; f.hit = (f.hit || 0) + 1; return f; } return null; }
   async newDevice() {
@@ -44,6 +44,7 @@ class Lab {
     const desc = op.rpc ? 'RPC ' + op.rpc : `${op.op.toUpperCase()} ${op.t}` + (op.t === 'sport_manager_state' && op.op === 'select' ? ' [' + String(op.cols).slice(0, 30) + ']' : '') + (op.t === 'sm_event_archive' ? ' ' + JSON.stringify((op.f || []).map(x => x[2])).slice(0, 40) : '');
     const f = this.fault(dev, desc); const lost = { data: null, error: { message: 'TypeError: Failed to fetch', code: '' } };
     if (f && f.mode === 'request-lost') { this.log(dev, desc + '  >>> PERMINTAAN HILANG (tidak sampai server)'); return lost; }
+    if (f && f.mode === 'hold') { this.log(dev, desc + '  >>> DITAHAN (gate)'); f.held = true; await f.gate; this.log(dev, desc + '  >>> DILEPAS'); }
     let res; try { res = await this._exec(dev, op); } catch (e) { res = { data: null, error: { message: e.message, code: e.code } }; }
     this.log(dev, desc + (res.error ? '  ERR ' + res.error.message.slice(0, 50) : '  ok' + (res._n !== undefined ? ' baris=' + res._n : '')));
     if (f && f.mode === 'response-lost') { this.log(dev, desc + '  >>> RESPON HILANG (server sudah memproses)'); return lost; }
@@ -65,7 +66,7 @@ class Lab {
       if (op.op === 'update') { const sets = [], p = []; for (const [k, v] of Object.entries(op.patch)) { if (k === 'updated_at') sets.push(`updated_at=$${p.push(v)}::timestamptz`); else if (k === 'rr_phase') sets.push(`rr_phase=$${p.push(v)}`); else sets.push(`${k}=$${p.push(JSON.stringify(v))}::jsonb`); }
         let where = 'id=1'; for (const [k, c, v] of op.f) { if (c === 'id') continue; if (k === 'eq') where += ` and ${c}=$${p.push(v)}::timestamptz`; else where += ` and ${c} is null`; }
         const r = await pg.query(`update sport_manager_state set ${sets.join(',')} where ${where} returning id, ${ISO} as updated_at`, p);
-        if (r.rowCount === 1) { const up = r.rows[0].updated_at; this.pages.forEach((pg2, j) => { if (j !== dev) setTimeout(() => pg2.evaluate(`(function(){ try{ if(lastSyncedRow&&lastSyncedRow.updated_at===${JSON.stringify(up)}) return; requestRefresh(); }catch(e){} })()`).catch(() => {}), 150); }); }
+        if (r.rowCount === 1 && !this.noNotify) { const up = r.rows[0].updated_at; this.pages.forEach((pg2, j) => { if (j !== dev) setTimeout(() => pg2.evaluate(`(function(){ try{ if(lastSyncedRow&&lastSyncedRow.updated_at===${JSON.stringify(up)}) return; requestRefresh(); }catch(e){} })()`).catch(() => {}), 150); }); }
         return { data: r.rows, error: null, _n: r.rowCount }; } }
     return { data: null, error: { message: 'op tidak ditiru: ' + JSON.stringify(op).slice(0, 80) } };
   }

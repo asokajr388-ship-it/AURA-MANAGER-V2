@@ -2136,6 +2136,30 @@ async function deletePicRole(roleId){
         return finished.slice(ARCHIVE_KEEP_RECENT);
     }
     let _archiveRun = null;
+    const _archivedHash = {};   // id event -> isi (kanonik) yang baru saja diarsipkan oleh HP ini; dipakai guard saat menyimpan stub
+    function _evCanon(e) { if (!e) return null; const c = cloneJSON(e); delete c._hydrated; delete c.archived; return canonJSON(c); }
+    // GUARD BALAPAN LINTAS-DEVICE (dipanggil di dalam putaran CAS, jadi memakai versi server yang TERBARU):
+    //  (a) HP ini mau menyimpan STUB, tetapi di server event itu penuh dan sudah berubah sejak diarsipkan (mis. HP lain membukanya kembali /
+    //      mengubah kehadiran) -> pakai versi server yang penuh; stub akan menunjuk ke arsip usang dan perubahan HP lain hilang saat hydrate.
+    //  (b) HP ini membuka kembali event (penuh + berubah dibanding baseline) tetapi server sudah menjadikannya stub -> menang yang membuka kembali.
+    function guardArchiveStubs(merged, local, server, base) {
+        const gr = x => x && x.__eventRegistry && Array.isArray(x.__eventRegistry.events) ? x.__eventRegistry.events : null;
+        const me = gr(merged), le = gr(local), se = gr(server), be = gr(base) || [];
+        if (!me || !le || !se) return 0;
+        let n = 0;
+        me.forEach((m, i) => {
+            if (!m) return;
+            const l = le.find(e => e && e.id === m.id), s = se.find(e => e && e.id === m.id), b = be.find(e => e && e.id === m.id);
+            if (!l || !s) return;
+            if (l.archived && !s.archived) {
+                if (_archivedHash[m.id] === undefined || _archivedHash[m.id] !== _evCanon(s)) { me[i] = cloneJSON(s); n++; }
+            } else if (!l.archived && s.archived && b && canonJSON(l) !== canonJSON(b)) {
+                me[i] = cloneJSON(l); n++;
+            }
+        });
+        if (n) console.warn('guardArchiveStubs: ' + n + ' event dipertahankan dari versi penuh (balapan arsip/buka-kembali)');
+        return n;
+    }
     // Satu pengarsipan pada satu waktu per device: di jaringan lambat pemanggilan bisa bertumpuk dan saling menandai event.
     function archiveFinishedEvents() {
         if (!ARCHIVE_ENABLED || !supabaseClient) return Promise.resolve(0);
@@ -2161,7 +2185,7 @@ async function deletePicRole(roleId){
                 if (!live || live.archived || live.status !== 'finished' || live.id === eventRegistry.activeEventId) continue;
                 const liveCopy = cloneJSON(live); delete liveCopy._hydrated; delete liveCopy.archived;
                 if (canonJSON(liveCopy) !== canonJSON(copy)) { console.warn('Arsip: event berubah saat diarsipkan, diulang', copy.id); continue; }
-                live.archived = true; marked++;   // payload save berikutnya otomatis memakai stub (compactRegistryForWrite)
+                _archivedHash[live.id] = canonJSON(copy); live.archived = true; marked++;   // payload save berikutnya otomatis memakai stub (compactRegistryForWrite)
             }
             n += marked; if (!marked) break;
         }
@@ -3177,6 +3201,9 @@ async function deletePicRole(roleId){
                 if (m === undefined) m = changedCols[col];
                 mergedCols[col] = forceServerCounters(m, fresh[col]);
             });
+            if (ARCHIVE_ENABLED && mergedCols.rr_settings && changedCols.rr_settings && fresh.rr_settings) {
+                guardArchiveStubs(mergedCols.rr_settings, changedCols.rr_settings, fresh.rr_settings, lastSyncedRow && lastSyncedRow.rr_settings);
+            }
             if (mergedCols.rr_settings && mergedCols.rr_settings.__eventRegistry && changedCols.rr_settings && changedCols.rr_settings.__eventRegistry) {
                 // Event yang sedang dibuka bersifat per-HP; selalu pakai milik HP ini.
                 mergedCols.rr_settings.__eventRegistry.activeEventId = changedCols.rr_settings.__eventRegistry.activeEventId;
