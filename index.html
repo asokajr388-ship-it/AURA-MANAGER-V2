@@ -1850,8 +1850,8 @@ async function deletePicRole(roleId){
     // ================= KONEKSI SUPABASE (Data Bersama + Realtime) =================
     // GANTI dua nilai di bawah ini dengan Project URL dan anon public key
     // dari Supabase project kamu (Settings -> API di dashboard Supabase).
-    const SUPABASE_URL = 'https://pfubqkcgzkmbljecrdjf.supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_hz-WwzJjB38gLyiymDVShQ_b2aN_ieX';
+    const SUPABASE_URL = 'https://nzjzdwcrzkjrakywylns.supabase.co';   // STAGING (bukan Production)
+    const SUPABASE_ANON_KEY = 'sb_publishable_pWgCzTnJxIHnzPKRz_kDnQ_8e45Byo7';   // kunci publishable STAGING
     let supabaseClient; // dibuat setelah library Supabase (defer) selesai dimuat, lihat window.onload di bawah
     const STATE_ROW_ID = 1; // baris tunggal tempat seluruh state aplikasi disimpan
 
@@ -2077,7 +2077,7 @@ async function deletePicRole(roleId){
     // jadi angka statistik/rumus tidak berubah. Event dimuat penuh lagi saat dibuka (hydrateEvent).
     // Saklar mati secara default; butuh migrasi 002 (migrations/002_event_archive.sql) - BELUM diterapkan.
     // ============================================================================
-    const ARCHIVE_ENABLED = false;
+    const ARCHIVE_ENABLED = true;   // HANYA build staging
     const ARCHIVE_KEEP_RECENT = 1;   // jumlah event selesai terbaru yang tetap utuh di baris utama
     function slimHistoryPlayer(p) { return { id: p.id, matchPoints: p.matchPoints, matchOuts: p.matchOuts, matchFaults: p.matchFaults }; }
     function slimHistoryEntry(m) {
