@@ -1,0 +1,3 @@
+LULUS  metadata event (id/nama/mode/status/tanggal/updatedAt) terjaga di stub
+LULUS  hydrate lalu kompak ulang menghasilkan stub yang sama persis (tidak ada drift)
+LULUS  keepHydrated mempertahankan event yang sedang dibuka penuh

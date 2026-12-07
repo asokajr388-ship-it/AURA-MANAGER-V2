@@ -95,7 +95,7 @@ async function mkDevice(idx){ const pg=new Client({host:'/tmp/pgtest',port:55432
         stateLoaded=true,pendingScoreOps=0,saveInFlight=false,savePending=false,refreshRunning=false,refreshTimer=null,
         lastSyncedRow=null,scoreFlushDelay=250,lastApplyAttempts=1,applyCycleEma=500,lastRoundMixFailReason='',scoreOpQueue=Promise.resolve(),scoreBatch=[],scoreBatchTimer=null,
         roundMixMutationQueue=Promise.resolve(),currentEventMode='match';
-    let _archiveRun=null; let _writeQueue=Promise.resolve(),_writeQueued=0,_saveQueuedPromise=null;   // antrean tulis tunggal (Tahap 2A fix)
+    let _archiveRun=null; const _archivedHash={}; let _writeQueue=Promise.resolve(),_writeQueued=0,_saveQueuedPromise=null;   // antrean tulis tunggal (Tahap 2A fix)
     ${fcode}
   `,sb);
   dev._mut=[]; sb.__rec=r=>{ dev._mut.push(r); return r; };

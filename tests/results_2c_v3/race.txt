@@ -1,0 +1,55 @@
+LULUS [r1] A tertahan tepat setelah semua salinan arsip terkirim, sebelum menyimpan stub
+LULUS [r1] B berhasil menyimpan perubahannya di server (sebelum A lanjut)  [p1 true -> false]
+LULUS [r1] perubahan B pada evt-2 TIDAK hilang (di baris utama atau arsip)  [p1=false]
+LULUS [r1] evt-2 tidak menjadi stub yang menunjuk arsip usang  [stub=false]
+LULUS [r1] event lain tetap utuh (isi logis identik dengan asli)
+LULUS [r1] device baru membuka evt-2: melihat perubahan B
+LULUS [r2] A selesai mengarsipkan: evt-0..3 berupa stub di server
+LULUS [r2] B masih memegang salinan PENUH yang basi
+LULUS [r2] evt-1 di server: berstatus ongoing, PENUH (bukan stub), riwayat & kehadiran utuh  [{"s":"ongoing","att":true,"n":12}]
+LULUS [r2] HP lain (A) setelah refresh melihat evt-1 ongoing & penuh  [{"arch":false,"status":"ongoing","n":12,"att":true}]
+TOTAL 10/10 lulus
+LULUS [r1] A tertahan tepat setelah semua salinan arsip terkirim, sebelum menyimpan stub
+LULUS [r1] B berhasil menyimpan perubahannya di server (sebelum A lanjut)  [p1 true -> false]
+LULUS [r1] perubahan B pada evt-2 TIDAK hilang (di baris utama atau arsip)  [p1=false]
+LULUS [r1] evt-2 tidak menjadi stub yang menunjuk arsip usang  [stub=false]
+LULUS [r1] event lain tetap utuh (isi logis identik dengan asli)
+LULUS [r1] device baru membuka evt-2: melihat perubahan B
+LULUS [r2] A selesai mengarsipkan: evt-0..3 berupa stub di server
+LULUS [r2] B masih memegang salinan PENUH yang basi
+LULUS [r2] evt-1 di server: berstatus ongoing, PENUH (bukan stub), riwayat & kehadiran utuh  [{"s":"ongoing","att":true,"n":12}]
+LULUS [r2] HP lain (A) setelah refresh melihat evt-1 ongoing & penuh  [{"arch":false,"status":"ongoing","n":12,"att":true}]
+TOTAL 10/10 lulus
+LULUS [r1] A tertahan tepat setelah semua salinan arsip terkirim, sebelum menyimpan stub
+LULUS [r1] B berhasil menyimpan perubahannya di server (sebelum A lanjut)  [p1 true -> false]
+LULUS [r1] perubahan B pada evt-2 TIDAK hilang (di baris utama atau arsip)  [p1=false]
+LULUS [r1] evt-2 tidak menjadi stub yang menunjuk arsip usang  [stub=false]
+LULUS [r1] event lain tetap utuh (isi logis identik dengan asli)
+LULUS [r1] device baru membuka evt-2: melihat perubahan B
+LULUS [r2] A selesai mengarsipkan: evt-0..3 berupa stub di server
+LULUS [r2] B masih memegang salinan PENUH yang basi
+LULUS [r2] evt-1 di server: berstatus ongoing, PENUH (bukan stub), riwayat & kehadiran utuh  [{"s":"ongoing","att":true,"n":12}]
+LULUS [r2] HP lain (A) setelah refresh melihat evt-1 ongoing & penuh  [{"arch":false,"status":"ongoing","n":12,"att":true}]
+TOTAL 10/10 lulus
+LULUS [r1] A tertahan tepat setelah semua salinan arsip terkirim, sebelum menyimpan stub
+LULUS [r1] B berhasil menyimpan perubahannya di server (sebelum A lanjut)  [p1 true -> false]
+LULUS [r1] perubahan B pada evt-2 TIDAK hilang (di baris utama atau arsip)  [p1=false]
+LULUS [r1] evt-2 tidak menjadi stub yang menunjuk arsip usang  [stub=false]
+LULUS [r1] event lain tetap utuh (isi logis identik dengan asli)
+LULUS [r1] device baru membuka evt-2: melihat perubahan B
+LULUS [r2] A selesai mengarsipkan: evt-0..3 berupa stub di server
+LULUS [r2] B masih memegang salinan PENUH yang basi
+LULUS [r2] evt-1 di server: berstatus ongoing, PENUH (bukan stub), riwayat & kehadiran utuh  [{"s":"ongoing","att":true,"n":12}]
+LULUS [r2] HP lain (A) setelah refresh melihat evt-1 ongoing & penuh  [{"arch":false,"status":"ongoing","n":12,"att":true}]
+TOTAL 10/10 lulus
+LULUS [r1] A tertahan tepat setelah semua salinan arsip terkirim, sebelum menyimpan stub
+LULUS [r1] B berhasil menyimpan perubahannya di server (sebelum A lanjut)  [p1 true -> false]
+LULUS [r1] perubahan B pada evt-2 TIDAK hilang (di baris utama atau arsip)  [p1=false]
+LULUS [r1] evt-2 tidak menjadi stub yang menunjuk arsip usang  [stub=false]
+LULUS [r1] event lain tetap utuh (isi logis identik dengan asli)
+LULUS [r1] device baru membuka evt-2: melihat perubahan B
+LULUS [r2] A selesai mengarsipkan: evt-0..3 berupa stub di server
+LULUS [r2] B masih memegang salinan PENUH yang basi
+LULUS [r2] evt-1 di server: berstatus ongoing, PENUH (bukan stub), riwayat & kehadiran utuh  [{"s":"ongoing","att":true,"n":12}]
+LULUS [r2] HP lain (A) setelah refresh melihat evt-1 ongoing & penuh  [{"arch":false,"status":"ongoing","n":12,"att":true}]
+TOTAL 10/10 lulus

@@ -1,0 +1,62 @@
+psql:/home/claude/v2-2c/migrations/002_event_archive.sql:27: NOTICE:  policy "sm_event_archive_shared_all" for relation "public.sm_event_archive" does not exist, skipping
+LULUS [baseline] tampilan semua event & statistik karier terekam dari kode asli (arsip mati)  [kartu=5]
+psql:/home/claude/v2-2c/migrations/002_event_archive.sql:27: NOTICE:  policy "sm_event_archive_shared_all" for relation "public.sm_event_archive" does not exist, skipping
+LULUS [normal] boot: event dimuat penuh (belum ada stub), statistik karier sama dengan baseline awal
+LULUS [normal] 1. selesai event: 4 event lama otomatis diarsipkan (stub di baris utama), event terbaru tetap penuh  [evt-0,evt-1,evt-2,evt-3]
+LULUS [normal] 1. isi arsip IDENTIK dengan event asli sebelum diarsipkan (semua field, tidak ada yang hilang)  [baris arsip=4]
+LULUS [normal] 1. ukuran baris utama mengecil  [103 KB -> 23 KB]
+LULUS [normal] 1. urutan aman: SEMUA salinan arsip terkonfirmasi SEBELUM baris utama dikecilkan  [upsert@5,7,9,11 stubUpdate@14]
+LULUS [normal] 1. statistik karier setelah selesai+arsip IDENTIK dengan kode asli (arsip mati) setelah selesai  [[["p1",{"played":12,"wins":8,"points":72,"out":12,"fault":4,"errors":16}],["p2",{"played":12,"wins":8,"points":84,"out":12,"fault":8,"errors":20}],["p3",{"playe <> [["p1",{"played":12,"wins":8,"points":72,"out":12,"fault]
+LULUS [normal] 2. pilih event terarsip: dimuat penuh dari arsip (nama pemain ada, 12 match), bukan stub  [{"id":"evt-1","hyd":true,"hasNames":true,"n":12}]
+LULUS [normal] 2. tampilan layar event terarsip IDENTIK dengan tampilan kode asli
+LULUS [normal] 2. event yang sedang dibuka TIDAK menjadi stub di layar setelah save berikutnya
+LULUS [normal] 2. di server event itu tetap tersimpan sebagai stub + arsip utuh (tidak membengkak lagi)
+LULUS [normal] 3. daftar event: kartu semua event lama identik dengan tampilan asli
+LULUS [normal] 4. refresh halaman: semua event tetap ada, kartu identik, statistik karier identik
+LULUS [normal] 5. device lain: statistik karier identik & event terarsip tampil di daftar
+LULUS [normal] 5. device lain membuka event terarsip: tampilan identik dengan asli
+LULUS [normal] 5. device B tetap menampilkan event terbuka PENUH (bukan stub) setelah device A menyimpan & B refresh
+LULUS [normal] 5. perubahan device A (nama member) sampai ke device B
+LULUS [normal] 6. buka kembali event terarsip: status ongoing, kembali PENUH di baris utama, data identik  [archived=false status=ongoing]
+LULUS [normal] 7. hapus event terarsip: hilang dari baris utama DAN dari arsip  [evt-0,evt-2,evt-3,evt-4]
+LULUS [normal] 7. urutan aman: hapus state utama -> baca ulang & verifikasi -> BARU hapus arsip  [update@2 verifikasi@4 hapusArsip@5]
+LULUS [normal] 7. statistik karier setelah hapus IDENTIK dengan kode asli (arsip mati)
+LULUS [normal] 8. device lain setelah hapus: evt-1 tidak muncul, event lain utuh
+LULUS [normal] tanpa error JavaScript tak terduga di halaman  [[]]
+psql:/home/claude/v2-2c/migrations/002_event_archive.sql:27: NOTICE:  policy "sm_event_archive_shared_all" for relation "public.sm_event_archive" does not exist, skipping
+LULUS [d1/request-lost] hydrate terputus: pengguna diberi pesan, event TIDAK rusak (tetap stub), tidak ada event terbuka setengah jalan  [{"active":null,"stub":true,"hasSnap":true} dialog=Gagal memuat data pertandingan dari arsip. Periksa koneksi lalu coba lagi.]
+LULUS [d1/request-lost] hydrate terputus: server tidak berubah sama sekali
+LULUS [d1/response-lost] hydrate terputus: pengguna diberi pesan, event TIDAK rusak (tetap stub), tidak ada event terbuka setengah jalan  [{"active":null,"stub":true,"hasSnap":true} dialog=Gagal memuat data pertandingan dari arsip. Periksa koneksi lalu coba lagi.]
+LULUS [d1/response-lost] hydrate terputus: server tidak berubah sama sekali
+LULUS [d1] coba lagi setelah koneksi pulih: berhasil, event penuh
+LULUS [d1] seluruh data event utuh di server
+psql:/home/claude/v2-2c/migrations/002_event_archive.sql:27: NOTICE:  policy "sm_event_archive_shared_all" for relation "public.sm_event_archive" does not exist, skipping
+LULUS [d2/request-lost] upsert arsip gagal: TIDAK ada event yang dijadikan stub (semua tetap penuh di baris utama)  [arsip=0]
+LULUS [d2/request-lost] upsert arsip gagal: semua data event utuh
+LULUS [d2/request-lost] aplikasi tetap berfungsi (tanpa antrean tulis menggantung)
+LULUS [d2/request-lost] koneksi pulih: pengarsipan ulang berhasil, tanpa duplikat, data identik  [diarsipkan=4]
+psql:/home/claude/v2-2c/migrations/002_event_archive.sql:27: NOTICE:  policy "sm_event_archive_shared_all" for relation "public.sm_event_archive" does not exist, skipping
+LULUS [d2/response-lost] upsert arsip gagal: TIDAK ada event yang dijadikan stub (semua tetap penuh di baris utama)  [arsip=4]
+LULUS [d2/response-lost] upsert arsip gagal: semua data event utuh
+LULUS [d2/response-lost] aplikasi tetap berfungsi (tanpa antrean tulis menggantung)
+LULUS [d2/response-lost] koneksi pulih: pengarsipan ulang berhasil, tanpa duplikat, data identik  [diarsipkan=4]
+psql:/home/claude/v2-2c/migrations/002_event_archive.sql:27: NOTICE:  policy "sm_event_archive_shared_all" for relation "public.sm_event_archive" does not exist, skipping
+LULUS [d3/request-lost] simpan stub terputus: baris utama MASIH PENUH (tidak ada stub tanpa arsip) & arsip sudah ada (aman, duplikat sementara)  [arsip=4]
+LULUS [d3/request-lost] semua data event utuh saat terputus
+LULUS [d3/request-lost] refresh saat terputus: semua event termuat penuh dari baris utama (tidak ada stub)
+LULUS [d3/request-lost] koneksi pulih: arsip diulang (idempoten) lalu stub tersimpan; data identik
+psql:/home/claude/v2-2c/migrations/002_event_archive.sql:27: NOTICE:  policy "sm_event_archive_shared_all" for relation "public.sm_event_archive" does not exist, skipping
+LULUS [d3/response-lost] respons simpan hilang (server sudah menyimpan): hasil akhir konsisten, data identik, tidak ada event hilang  [stub=4 arsip=4]
+LULUS [d3/response-lost] antrean tulis tidak menggantung
+psql:/home/claude/v2-2c/migrations/002_event_archive.sql:27: NOTICE:  policy "sm_event_archive_shared_all" for relation "public.sm_event_archive" does not exist, skipping
+LULUS [d4/persist-gagal] hapus + simpan state terputus: baris ARSIP DIPERTAHANKAN (event masih bisa dipulihkan)  [arsip evt-1 ada=true]
+LULUS [d4/persist-gagal] hapus + simpan state terputus: event masih ada di baris utama server (stub)
+LULUS [d4/persist-gagal] setelah refresh event itu masih bisa dibuka penuh dari arsip
+psql:/home/claude/v2-2c/migrations/002_event_archive.sql:27: NOTICE:  policy "sm_event_archive_shared_all" for relation "public.sm_event_archive" does not exist, skipping
+LULUS [d5/verifikasi-gagal] verifikasi hapus terputus: baris arsip DIPERTAHANKAN (tidak dihapus tanpa bukti)
+LULUS [d5/verifikasi-gagal] event sudah terhapus di baris utama; event lain utuh
+LULUS [d5/verifikasi-gagal] data event lain utuh
+psql:/home/claude/v2-2c/migrations/002_event_archive.sql:27: NOTICE:  policy "sm_event_archive_shared_all" for relation "public.sm_event_archive" does not exist, skipping
+LULUS [d6] registry diganti saat unduhan arsip berjalan: event hidup tetap terisi penuh & menjadi event aktif (bukan stub)  [{"liveHyd":true,"liveFull":true,"active":"evt-1","sameObj":true,"oldDetached":true}]
+
+TOTAL 50/50 lulus

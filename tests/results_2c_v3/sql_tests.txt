@@ -1,0 +1,16 @@
+== rollback_002
+LULUS T6 pra-pemeriksaan melaporkan stub tanpa arsip = 1  [{"stub_di_baris_utama":"2","stub_tanpa_arsip_bermasalah":"1","arsip_lebih_sedikit_dari_stub_bermasalah":"0","arsip_bukan_salinan_penuh_atau_beda_bermasalah":"0","baris_arsip_total":"1"}]
+
+TOTAL 28/28 lulus
+== archive_backup
+LULUS rollback 002b: trigger & fungsi dihapus, TABEL RIWAYAT DIPERTAHANKAN, data arsip tidak tersentuh  [{"t":0,"h":1}]
+
+TOTAL 24/24 lulus
+== rls_http
+LULUS arsip & riwayat tidak ada di publication Realtime
+
+TOTAL 31/31 lulus
+== rls_archive
+LULUS arsip tidak ada di publication Realtime (tidak menyiarkan ke semua HP)
+
+TOTAL 14/14 lulus
