@@ -8,7 +8,7 @@
 3. Akun login bersama staging (email sama, password terpisah) — dibuat Anda atau lewat Auth staging.
 
 ## 1. Persiapan (urut)
-1. Schema staging = schema Production (dibaca read-only dari katalog/dump) + `migrations/001_*.sql` (idempotensi skor) + `002_event_archive.sql` + `002b_event_archive_backup.sql`. Cocokkan RLS dengan `tests/rls_http.js` dan query paritas di header 002.
+1. Schema staging = schema Production (dibaca read-only dari katalog/dump) + `migrations/001_*.sql` (idempotensi skor) + `002_event_archive.sql` + `002b_event_archive_backup.sql` + `002c_staging_retention_revoke.sql` (revoke anon + retensi 90 hari; staging saja). Cocokkan RLS dengan `tests/rls_http.js` dan query paritas di header 002.
 2. Seed sintetis: `node tests/staging/make_seed_sql.js > seed_staging.sql` → jalankan di SQL editor staging (24 member, 3 event lama × 60 match, 6 lapangan; **bukan data Production**).
 3. Build staging: salin `index.html`, ganti `ARCHIVE_ENABLED = false` → `true`, arahkan URL/anon key ke staging; deploy ke preview terpisah. Catat commit SHA branch yang diuji.
 4. Cadangan awal: ekspor sesuai `docs/ARSIP_BACKUP_RESTORE.md` bagian 2.

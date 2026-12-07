@@ -27,3 +27,9 @@ Default: riwayat disimpan tanpa batas (kecil). Opsi: hapus yang lebih tua dari N
 
 ## 6. Bukti uji
 `tests/archive_backup.js` (24/24), `tests/rls_http.js` (31/31 lewat PostgREST asli).
+
+## 7. Keputusan 7 Des 2026 (Michael) - hanya STAGING
+- Riwayat (`sm_event_archive_history`): retensi **90 hari**; arsip utama (`sm_event_archive`) tetap ada sampai event dihapus lewat aplikasi.
+- Pembersihan: `migrations/002c_staging_retention_revoke.sql` -> `sm_event_archive_history_purge(90)` (service_role saja, minimal 30 hari, hanya menghapus baris riwayat lebih tua dari batas; arsip utama dan state tidak tersentuh). Penjadwalan pg_cron opsional (perintah ada di akhir file 002c).
+- `revoke all on sm_event_archive from anon` diterapkan di staging (authenticated tetap penuh). Uji: `tests/retention_002c.js` 18/18, `WITH_002C=1 node tests/rls_http.js` 31/31.
+- Rollback: `migrations/002c_rollback.sql`. **Jangan dijalankan di Production.**

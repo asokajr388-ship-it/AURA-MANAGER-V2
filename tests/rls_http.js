@@ -6,7 +6,7 @@ const P = `psql -q -h /tmp/pgtest -p 55432 -U postgres -d ${DB} -v ON_ERROR_STOP
 execSync(`/tmp/startpg.sh >/dev/null 2>&1; /tmp/mkdb.sh ${DB} >/dev/null 2>&1; ${P} -f ${ROOT}/tests/db/supabase_roles.sql >/dev/null 2>&1`);
 // Meniru RLS tabel state Production (katalog Production 3 Des 2026): RLS aktif, policy SELECT + UPDATE TO authenticated dgn email akun bersama; grant default semua hak.
 execSync(`${P} -c "grant all on all tables in schema public to anon, authenticated, service_role; alter table public.sport_manager_state enable row level security; drop policy if exists st_sel on public.sport_manager_state; drop policy if exists st_upd on public.sport_manager_state; create policy st_sel on public.sport_manager_state for select to authenticated using ((auth.jwt() ->> 'email'::text) = 'aurasportsclub@aura-manager.app'::text); create policy st_upd on public.sport_manager_state for update to authenticated using ((auth.jwt() ->> 'email'::text) = 'aurasportsclub@aura-manager.app'::text) with check ((auth.jwt() ->> 'email'::text) = 'aurasportsclub@aura-manager.app'::text);" >/dev/null 2>&1`);
-execSync(`${P} -f ${ROOT}/migrations/002_event_archive.sql -f ${ROOT}/migrations/002b_event_archive_backup.sql >/dev/null 2>&1`);
+execSync(`${P} -f ${ROOT}/migrations/002_event_archive.sql -f ${ROOT}/migrations/002b_event_archive_backup.sql ${process.env.WITH_002C ? "-f " + ROOT + "/migrations/002c_staging_retention_revoke.sql" : ""} >/dev/null 2>&1`);
 execSync(`${P} -c "do \\$\\$ begin if not exists (select 1 from pg_roles where rolname='authenticator') then create role authenticator noinherit login; end if; end \\$\\$; grant anon, authenticated, service_role to authenticator; grant usage on schema auth to anon, authenticated, service_role;" >/dev/null 2>&1`);
 const b64 = o => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
 const jwt = (claims, secret = SECRET) => { const h = b64({ alg: 'HS256', typ: 'JWT' }), p = b64(claims); return `${h}.${p}.${crypto.createHmac('sha256', secret).update(h + '.' + p).digest('base64url')}`; };
@@ -42,7 +42,7 @@ const ev = (id, n) => ({ id, name: id, mode: 'match', status: 'finished', attend
   r = await call('PATCH', '/sport_manager_state?id=eq.1', T.other, { rr_phase: 'x' }, { prefer: 'return=representation' }); chk('[email LAIN] ubah state utama: 0 baris', r.s === 200 && r.j.length === 0, r.s);
   // --- anon
   for (const [nm, tok] of [['tanpa JWT', null], ['JWT role=anon', T.anonKey]]) {
-    r = await call('GET', '/sm_event_archive', tok); chk(`[anon ${nm}] baca arsip: 0 baris (grant ada seperti Production, RLS menolak)`, r.s === 200 && r.j.length === 0, r.s + ' ' + JSON.stringify(r.j).slice(0, 60));
+    r = await call('GET', '/sm_event_archive', tok); if (process.env.WITH_002C) chk(`[anon ${nm}] baca arsip DITOLAK (revoke 002c)`, r.s === 401 || r.s === 403, r.s); else chk(`[anon ${nm}] baca arsip: 0 baris (grant ada seperti Production, RLS menolak)`, r.s === 200 && r.j.length === 0, r.s);
     r = await call('POST', '/sm_event_archive', tok, { event_id: 'a', data: ev('a', 1) }); chk(`[anon ${nm}] tulis arsip DITOLAK`, r.s === 401 || r.s === 403, r.s);
     r = await call('GET', '/sm_event_archive_history', tok); chk(`[anon ${nm}] baca riwayat DITOLAK (permission denied)`, r.s === 401 || r.s === 403, r.s);
     r = await call('GET', '/sport_manager_state?select=id', tok); chk(`[anon ${nm}] state utama: 0 baris`, r.s === 200 && r.j.length === 0, r.s);
